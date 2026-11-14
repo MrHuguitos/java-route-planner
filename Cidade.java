@@ -4,7 +4,6 @@ public class Cidade {
     public Cidade(String nome) {
         this.nome = nome;
     }
-    
     public String getNome(){
         return nome;
     }
