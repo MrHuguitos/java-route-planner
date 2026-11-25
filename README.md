@@ -2,15 +2,15 @@
 
 Um programa eficiente desenvolvido em Java capaz de modelar malhas rodoviárias e planejar rotas entre cidades.
 
-O programa carrega as conexões viárias a partir de um arquivo de texto formatado (`origem;destino;distancia`) e constrói um grafo bidirecional ponderado em memória. Utilizando algoritmos de busca em grafos (como Busca em Profundidade - *DFS* com *backtracking*), ele identifica caminhos válidos entre duas localidades informadas e calcula a distância total percorrida.
+O programa carrega as conexões viárias a partir de um arquivo de texto formatado (`origem;destino;distancia`) e constrói um grafo bidirecional ponderado em memória. Utilizando o algoritmo de Dijkstra, ele encontra a rota de menor distância entre duas localidades informadas e calcula a distância total percorrida.
 
 ---
 
 ## ✨ Funcionalidades
 
 * **Modelagem de Grafos Rodoviários:** Representação de cidades e estradas em um grafo não-direcionado e ponderado utilizando listas de adjacência (`Map<String, List<Estrada>>`).
-* **Algoritmo de Busca de Rotas:** Implementação de busca em profundidade (*Depth-First Search* - DFS) com *backtracking* e controle de cidades visitadas para evitar loops.
-* **Padrão de Projeto Strategy:** Interface `BuscadorRota` desacoplada do `PlanejadorRotas`, permitindo trocar ou plugar facilmente outros algoritmos de busca (como BFS, Dijkstra ou A*).
+* **Algoritmo de Busca de Rotas:** Implementação do algoritmo de Dijkstra com fila de prioridade para encontrar a rota de menor distância.
+* **Padrão de Projeto Strategy:** Interface `BuscadorRota` desacoplada do `PlanejadorRotas`, permitindo trocar ou plugar outros algoritmos de busca (como BFS ou A*).
 * **Interface CLI Interativa:** Execução via terminal com suporte a buscas consecutivas e validação de existência das cidades na base.
 * **Gerenciamento Seguro de Recursos:** Carregamento de arquivos com *try-with-resources* (`BufferedReader`) e codificação explícita em `UTF-8`.
 
@@ -113,7 +113,7 @@ Cidade de origem ou destino não encontrada.
 * [Estrada.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/Estrada.java): Modela as arestas ponderadas (origem, destino e distância em km).
 * [Rota.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/Rota.java): Modela o resultado da busca (status, sequência de cidades e distância total).
 * [BuscadorRota.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/BuscadorRota.java): Interface da estratégia (*Strategy*) para algoritmos de busca.
-* [BuscadorDFS.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/BuscadorDFS.java): Implementação de busca em profundidade com *backtracking*.
+* [BuscadorDijkstra.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/BuscadorDijkstra.java): Implementação de busca com menor distância.
 * [PlanejadorRotas.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/PlanejadorRotas.java): Contexto que delega o cálculo de rota para o buscador configurado.
 * [LeitorArquivo.java](file:///c:/Users/Hugo%20Araujo/Documents/LP2/router/LeitorArquivo.java): Parser e carregador de conexões a partir de arquivos formatados em UTF-8.
 * **data/**: Diretório com os arquivos de teste de malhas rodoviárias (`rn.txt`, `sp.txt`, `malha_1000_cidades.txt`).
@@ -125,4 +125,3 @@ Cidade de origem ou destino não encontrada.
 Desenvolvido por **Hugo Araujo** (2026).
 
 GitHub: https://github.com/MrHuguitos
-

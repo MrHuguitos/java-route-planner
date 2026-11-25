@@ -25,7 +25,7 @@ public class Main {
 
         System.out.println("Malha rodoviária carregada com " + malha.totalCidades() + " cidades.");
 
-        BuscadorRota buscador = new BuscadorDFS();
+        BuscadorRota buscador = new BuscadorDijkstra();
         PlanejadorRotas planejador = new PlanejadorRotas(buscador);
         List<Veiculo> frota = new ArrayList<>();
 
