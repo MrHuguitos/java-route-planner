@@ -139,7 +139,34 @@ PAGES = [
         p("O uso é pelo terminal. Pagamento e entrega são registros simulados: não há cobrança bancária "
           "nem rastreamento real de veículos.", small=True),
     ]),
-    ("Funcionalidades principais", "O menu reúne 15 operações. A opção 0 encerra a aplicação.", [
+    ("Acesso de cliente e gerente", "O cliente contrata fretes; o gerente administra e opera as entregas.", [
+        table(["Ação", "Cliente", "Gerente"], [
+            ["Login / trocar usuário", "Sim", "Sim"],
+            ["Cadastrar cliente", "Sim", "Sim"],
+            ["Consultar seus dados", "Sim", "Sim"],
+            ["Consultar pedidos", "Somente os próprios", "Todos"],
+            ["Simular cotação de frete", "Sim", "Sim"],
+            ["Solicitar frete", "Sim", "Não"],
+            ["Pagar pedido", "Somente os próprios", "Não"],
+            ["Cancelar pedido antes do despacho", "Somente os próprios", "Não"],
+            ["Cadastrar, consultar e atualizar/remover veículos", "Não", "Sim"],
+            ["Cadastrar cidades e estradas", "Não", "Sim"],
+            ["Despachar carga paga", "Não", "Sim"],
+            ["Confirmar entrega", "Não", "Sim"],
+            ["Gerar relatório operacional", "Não", "Sim"],
+        ], [239, 135, WIDTH - 374]),
+        Spacer(1, 12),
+        box("<b>Sem login:</b> é possível entrar, cadastrar um cliente ou sair. "
+            "O cadastro público cria apenas clientes; o gerente inicial é cadastrado na primeira execução."),
+        h("Como o acesso é protegido"),
+        p("<b>No menu:</b> aparecem somente as ações permitidas para o perfil conectado. "
+          "Um cliente não vê as opções de cadastrar veículos, gerenciar a malha ou despachar cargas."),
+        p("<b>Antes do formulário:</b> digitar manualmente o número de uma opção oculta também é "
+          "bloqueado. O sistema recusa a ação antes de pedir placa, modelo ou outros dados."),
+        p("<b>Na operação:</b> as regras de negócio conferem novamente o perfil e, quando necessário, "
+          "o dono do pedido. Um cliente não pode pagar ou cancelar pedidos de outra pessoa."),
+    ]),
+    ("Funcionalidades principais", "15 operações no total; o menu varia conforme o perfil conectado.", [
         table(["Opção", "Como funciona"], [
             ["<b>1. Login / trocar usuário</b>", "Verifica login e senha e aplica as permissões do perfil."],
             ["<b>2. Cadastrar veículo</b>", "Gerente informa tipo, placa, modelo, capacidade e atributos específicos."],

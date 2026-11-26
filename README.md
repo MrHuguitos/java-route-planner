@@ -2,6 +2,8 @@
 
 Projeto acadêmico em Java para um fluxo de entregas de e-commerce: cotação pela menor rota, reserva de veículo, pagamento simulado, despacho, entrega e cancelamento. Interface de terminal, dois perfis de acesso e persistência em arquivo de texto, sem bibliotecas externas.
 
+Consulte o [resumo do sistema em PDF](output/pdf/resumo-sistema-route-planner.pdf), com o funcionamento, as funcionalidades e a tabela de permissões de cliente e gerente. Esse arquivo é atualizado no mesmo caminho, sem versões antigas duplicadas.
+
 ## Identificação do grupo
 
 | Integrante | Matrícula |
