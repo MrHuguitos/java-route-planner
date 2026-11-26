@@ -1,0 +1,254 @@
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/** Testes de integração sem dependências externas. Execute: java -cp build/classes TestesSistema. */
+public class TestesSistema {
+    private static int verificacoes;
+    @FunctionalInterface private interface Acao { void executar() throws Exception; }
+
+    private static void verificar(boolean condicao, String mensagem) {
+        verificacoes++;
+        if (!condicao) throw new AssertionError(mensagem);
+    }
+
+    private static void recusar(Class<? extends Exception> tipo, Acao acao) throws Exception {
+        try { acao.executar(); }
+        catch (Exception e) {
+            verificar(tipo.isInstance(e), "Exceção esperada: " + tipo + "; recebida: " + e);
+            return;
+        }
+        throw new AssertionError("A operação deveria ter sido recusada: " + tipo);
+    }
+
+    public static void main(String[] args) throws Exception {
+        Path pasta = Files.createTempDirectory("route-planner-testes-");
+        try {
+            testarFluxo(pasta);
+            testarDijkstraEValidacoes();
+            testarTransicoesEConcorrencia();
+            System.out.println("OK: " + verificacoes + " verificações de regras, autorização, persistência e rotas.");
+        } finally {
+            // Só os arquivos conhecidos deste teste; não remove diretórios do usuário recursivamente.
+            Files.deleteIfExists(pasta.resolve("sistema.txt"));
+            Files.deleteIfExists(pasta.resolve("sistema.lock"));
+            Files.deleteIfExists(pasta);
+        }
+    }
+
+    private static void testarFluxo(Path pasta) throws Exception {
+        MalhaRodoviaria malha = new MalhaRodoviaria();
+        malha.adicionarEstrada(new Estrada(new Cidade("A"), new Cidade("São José; hub, 1"), 10));
+        SistemaFretes s = new SistemaFretes(malha);
+        GerenteLogistica gerente = new GerenteLogistica("g", "Gerente", "ADMIN", "senha123", "M1", "Hub A");
+        s.cadastrarPrimeiroGerente(gerente);
+        recusar(RegraNegocioException.class, () -> s.cadastrarPrimeiroGerente(gerente));
+        recusar(RegraNegocioException.class, s::listarFrota);
+        recusar(RegraNegocioException.class, () -> s.login("admin", "errada"));
+        verificar(s.login("admin", "senha123") == gerente, "Autenticação do gerente.");
+        s.cadastrarCidade("Isolada");
+        s.cadastrarCidade("Nova");
+        s.cadastrarEstrada("A", "Nova", 5);
+        recusar(RegraNegocioException.class, () -> s.cadastrarCidade("A"));
+        recusar(RegraNegocioException.class, () -> s.cadastrarEstrada("Nova", "A", 6));
+        s.cadastrarVeiculo(new Motocicleta("m1", "Moto; entrega, rápida", 40, 160));
+        s.cadastrarVeiculo(new Carro("c1", "Carro", 350, 510));
+        s.cadastrarVeiculo(new Furgao("f1", "Furgão", 650, 3.3));
+        s.cadastrarVeiculo(new Caminhao("t1", "Caminhão", 6000, 35, 3));
+        recusar(RegraNegocioException.class, () -> s.cadastrarVeiculo(new Motocicleta("M1", "Duplicado", 40, 160)));
+        s.cadastrarVeiculo(new Motocicleta("temp", "Temporária", 40, 160));
+        s.atualizarVeiculo("temp", "Modelo atualizado");
+        s.removerVeiculo("temp");
+        s.cadastrarCliente("Ana", "ana", "senha123", "doc1", "A");
+        s.cadastrarCliente("Bia", "bia", "senha456", "doc2", "A");
+        recusar(RegraNegocioException.class, () -> s.cadastrarCliente("Outra", "ANA", "senha000", "doc3", "A"));
+        recusar(RegraNegocioException.class, () -> s.cadastrarCliente("Outra", "outra", "senha000", "doc1", "A"));
+        recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Nova", "M1", 10));
+        Cliente ana = (Cliente) s.login("ana", "senha123");
+        recusar(RegraNegocioException.class, () -> s.cadastrarCidade("Proibida"));
+        recusar(RegraNegocioException.class, () -> s.cadastrarEstrada("A", "Nova", 1));
+        recusar(RegraNegocioException.class, () -> s.cadastrarVeiculo(new Motocicleta("x1", "Moto", 40, 160)));
+        recusar(RegraNegocioException.class, () -> s.removerVeiculo("M1"));
+        recusar(RegraNegocioException.class, () -> s.atualizarVeiculo("M1", "Outro"));
+        recusar(RegraNegocioException.class, s::listarFrota);
+        recusar(RegraNegocioException.class, s::gerarRelatorioOperacional);
+        List<String> cotacao = s.simularCotacao("A", "São José; hub, 1", 10);
+        verificar(cotacao.stream().anyMatch(c -> c.contains("23.50")), "Tarifa polimórfica de moto.");
+        recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Isolada", "M1", 10));
+        recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Nova", "M1", Double.NaN));
+        recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Nova", "M1", 500));
+        PedidoFrete entregue = s.solicitarPedido("A", "São José; hub, 1", "M1", 10);
+        verificar(!entregue.getVeiculo().getDisponivel(), "Reserva imediata.");
+        recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Nova", "M1", 10));
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(entregue.getId(), StatusPedido.ENTREGUE));
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(entregue.getId(), StatusPedido.EM_TRANSITO));
+        s.login("bia", "senha456");
+        verificar(s.consultarPedidos().isEmpty(), "Privacidade dos pedidos.");
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(entregue.getId(), StatusPedido.PAGO));
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(entregue.getId(), StatusPedido.CANCELADO));
+        s.login("ana", "senha123");
+        s.alterarStatus(entregue.getId(), StatusPedido.PAGO);
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(entregue.getId(), StatusPedido.PAGO));
+        s.login("admin", "senha123");
+        recusar(RegraNegocioException.class, () -> s.removerVeiculo("M1"));
+        recusar(RegraNegocioException.class, () -> s.atualizarVeiculo("M1", "Novo"));
+        s.alterarStatus(entregue.getId(), StatusPedido.EM_TRANSITO);
+        recusar(RegraNegocioException.class, () -> entregue.transicionar(ana, StatusPedido.CANCELADO));
+        verificar(s.gerarRelatorioOperacional().contains("Veículos em rota: 1"), "Relatório em trânsito.");
+        s.alterarStatus(entregue.getId(), StatusPedido.ENTREGUE);
+        verificar(entregue.getVeiculo().getDisponivel(), "Liberação na entrega.");
+        recusar(RegraNegocioException.class, () -> entregue.transicionar(ana, StatusPedido.CANCELADO));
+        recusar(RegraNegocioException.class, () -> s.removerVeiculo("M1"));
+        s.login("ana", "senha123");
+        PedidoFrete cancelado = s.solicitarPedido("A", "Nova", "M1", 10);
+        s.alterarStatus(cancelado.getId(), StatusPedido.PAGO);
+        s.alterarStatus(cancelado.getId(), StatusPedido.CANCELADO);
+        verificar(cancelado.getVeiculo().getDisponivel(), "Liberação no cancelamento pago.");
+        recusar(RegraNegocioException.class, () -> s.alterarStatus(cancelado.getId(), StatusPedido.PAGO));
+        PedidoFrete canceladoAntes = s.solicitarPedido("A", "Nova", "M1", 10);
+        s.alterarStatus(canceladoAntes.getId(), StatusPedido.CANCELADO);
+        verificar(canceladoAntes.getVeiculo().getDisponivel(), "Cancelamento antes do pagamento.");
+        PedidoFrete aguardando = s.solicitarPedido("A", "São José; hub, 1", "M1", 10);
+        PedidoFrete pago = s.solicitarPedido("A", "Nova", "C1", 10);
+        s.alterarStatus(pago.getId(), StatusPedido.PAGO);
+        PedidoFrete emTransito = s.solicitarPedido("A", "Nova", "F1", 10);
+        s.alterarStatus(emTransito.getId(), StatusPedido.PAGO);
+        s.login("admin", "senha123");
+        s.alterarStatus(emTransito.getId(), StatusPedido.EM_TRANSITO);
+        BigDecimal faturamentoEsperado = entregue.getValorFrete().add(pago.getValorFrete()).add(emTransito.getValorFrete());
+        verificar(s.gerarRelatorioOperacional().contains("R$ " + faturamentoEsperado), "Faturamento exclui cancelados e pendentes.");
+
+        try (GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) {
+            arquivos.salvar(s);
+            recusar(IOException.class, () -> { try (GerenciadorArquivos outro = new GerenciadorArquivos(pasta)) { outro.existe(); } });
+        }
+        String snapshot = Files.readString(pasta.resolve("sistema.txt"));
+        verificar(!snapshot.contains("senha123"), "Senha não salva em texto puro.");
+        try (GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) {
+            SistemaFretes restaurado = arquivos.carregar();
+            recusar(RegraNegocioException.class, restaurado::getUsuarioAtual);
+            restaurado.login("admin", "senha123");
+            verificar(restaurado.listarFrota().size() == 4, "Todos os tipos de veículo recuperados.");
+            verificar(restaurado.listarFrota().stream().filter(v -> !v.getDisponivel()).count() == 3, "Reservas recuperadas.");
+            verificar(restaurado.listarCidades().stream().anyMatch(c -> c.getNome().equals("Isolada")), "Cidade sem estrada persistida.");
+            verificar(restaurado.consultarRota("A", "Nova").getDistanciaTotal() == 5, "Nova estrada persistida.");
+            verificar(restaurado.gerarRelatorioOperacional().equals(s.gerarRelatorioOperacional()), "Relatório consistente após reiniciar.");
+            restaurado.login("ana", "senha123");
+            verificar(restaurado.consultarPedidos().size() == 6, "Histórico completo recuperado.");
+            PedidoFrete restauradoPendente = restaurado.consultarPedidos().stream()
+                .filter(p -> p.getId().equals(aguardando.getId())).findFirst().orElseThrow();
+            verificar(restauradoPendente.getRota().getCaminho().get(1).getNome().equals("São José; hub, 1"), "Acentos e delimitadores preservados.");
+            verificar(restauradoPendente.getValorFrete().equals(aguardando.getValorFrete()), "Valor contratado preservado.");
+            restaurado.alterarStatus(aguardando.getId(), StatusPedido.CANCELADO);
+            verificar(restauradoPendente.getVeiculo().getDisponivel(), "Reserva restaurada pode ser liberada.");
+            arquivos.salvar(restaurado);
+            recusar(RegraNegocioException.class, () -> restaurado.login("ana", "errada"));
+            recusar(RegraNegocioException.class, restaurado::getUsuarioAtual);
+
+            // Arquivo truncado e disponibilidade adulterada devem impedir abertura.
+            List<String> linhas = Files.readAllLines(pasta.resolve("sistema.txt"), StandardCharsets.UTF_8);
+            Files.write(pasta.resolve("sistema.txt"), linhas.subList(0, linhas.size() - 1), StandardCharsets.UTF_8);
+            recusar(IOException.class, arquivos::carregar);
+            List<String> adulteradas = new ArrayList<>(linhas);
+            for (int i = 0; i < adulteradas.size(); i++) {
+                if (adulteradas.get(i).startsWith("VEICULO;")) {
+                    String[] campos = adulteradas.get(i).split(";", -1);
+                    campos[5] = Base64.getEncoder().encodeToString("false".getBytes(StandardCharsets.UTF_8));
+                    adulteradas.set(i, String.join(";", campos));
+                    break;
+                }
+            }
+            Files.write(pasta.resolve("sistema.txt"), adulteradas, StandardCharsets.UTF_8);
+            recusar(IOException.class, arquivos::carregar);
+            Files.write(pasta.resolve("sistema.txt"), linhas, StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void testarDijkstraEValidacoes() throws Exception {
+        MalhaRodoviaria malha = new MalhaRodoviaria();
+        malha.adicionarEstrada(new Estrada(new Cidade("A"), new Cidade("B"), 5));
+        malha.adicionarEstrada(new Estrada(new Cidade("B"), new Cidade("C"), 3));
+        malha.adicionarEstrada(new Estrada(new Cidade("A"), new Cidade("C"), 20));
+        malha.adicionarCidade(new Cidade("D"));
+        BuscadorRota buscador = new BuscadorDijkstra();
+        Rota rota = buscador.buscar(malha, "A", "C");
+        verificar(rota.getDistanciaTotal() == 8 && rota.getCaminho().size() == 3, "Dijkstra encontra menor caminho indireto.");
+        verificar(buscador.buscar(malha, "C", "A").getDistanciaTotal() == 8, "Estradas bidirecionais.");
+        verificar(!buscador.buscar(malha, "A", "D").foiEncontrada(), "Sem caminho.");
+        verificar(!buscador.buscar(malha, "X", "D").foiEncontrada(), "Cidade inexistente.");
+        verificar(buscador.buscar(malha, "A", "A").getDistanciaTotal() == 0, "Origem igual ao destino.");
+        recusar(UnsupportedOperationException.class, () -> rota.getCaminho().clear());
+        recusar(IllegalArgumentException.class, () -> new Cidade(" "));
+        recusar(IllegalArgumentException.class, () -> new Estrada(new Cidade("A"), new Cidade("B"), -1));
+        recusar(RegraNegocioException.class, () -> new Motocicleta("M", "Modelo", Double.NaN, 160));
+        recusar(RegraNegocioException.class, () -> new Furgao("F", "Modelo", 650, Double.POSITIVE_INFINITY));
+        recusar(RegraNegocioException.class, () -> new Caminhao("T", "Modelo", 6000, Double.NaN, 3));
+        recusar(IllegalArgumentException.class, () -> new Cliente("c", "Nome", "login", "123", "doc", "A"));
+        MalhaRodoviaria grande = new MalhaRodoviaria();
+        new LeitorArquivo("data/malha_1000_cidades.txt").carregar(grande);
+        verificar(grande.totalCidades() == 1000, "Importação da malha de mil cidades.");
+    }
+
+    private static void testarTransicoesEConcorrencia() throws Exception {
+        Cliente dono = new Cliente("d", "Dono", "dono", "senha123", "d1", "A");
+        Cliente outro = new Cliente("o", "Outro", "outro", "senha123", "d2", "A");
+        GerenteLogistica gerente = new GerenteLogistica("g", "Gerente", "gerente", "senha123", "m", "A");
+        Rota rota = new Rota(true, List.of(new Cidade("A"), new Cidade("B")), 10);
+        for (StatusPedido origem : StatusPedido.values()) {
+            for (StatusPedido destino : StatusPedido.values()) {
+                for (Usuario ator : new Usuario[] {dono, outro, gerente}) {
+                    PedidoFrete pedido = new PedidoFrete("p", dono, rota, new Motocicleta("M", "Moto", 40, 160), 10);
+                    if (origem == StatusPedido.CANCELADO) pedido.transicionar(dono, StatusPedido.CANCELADO);
+                    else {
+                        if (origem != StatusPedido.AGUARDANDO_PAGAMENTO) pedido.transicionar(dono, StatusPedido.PAGO);
+                        if (origem == StatusPedido.EM_TRANSITO || origem == StatusPedido.ENTREGUE) pedido.transicionar(gerente, StatusPedido.EM_TRANSITO);
+                        if (origem == StatusPedido.ENTREGUE) pedido.transicionar(gerente, StatusPedido.ENTREGUE);
+                    }
+                    boolean permitida = (ator == dono && origem == StatusPedido.AGUARDANDO_PAGAMENTO && destino == StatusPedido.PAGO)
+                        || (ator == dono && (origem == StatusPedido.AGUARDANDO_PAGAMENTO || origem == StatusPedido.PAGO) && destino == StatusPedido.CANCELADO)
+                        || (ator == gerente && origem == StatusPedido.PAGO && destino == StatusPedido.EM_TRANSITO)
+                        || (ator == gerente && origem == StatusPedido.EM_TRANSITO && destino == StatusPedido.ENTREGUE);
+                    if (permitida) {
+                        pedido.transicionar(ator, destino);
+                        verificar(pedido.getStatus() == destino, "Transição válida aplicada.");
+                    } else {
+                        recusar(RegraNegocioException.class, () -> pedido.transicionar(ator, destino));
+                        verificar(pedido.getStatus() == origem, "Recusa mantém estado original.");
+                    }
+                    verificar(pedido.getVeiculo().getDisponivel() == !pedido.estaAtivo(), "Reserva acompanha estado.");
+                }
+            }
+        }
+        Motocicleta compartilhada = new Motocicleta("M", "Moto compartilhada", 40, 160);
+        CountDownLatch largada = new CountDownLatch(1);
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            List<Future<Boolean>> tentativas = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                String id = "concorrente-" + i;
+                tentativas.add(executor.submit(() -> {
+                    if (!largada.await(5, TimeUnit.SECONDS)) throw new AssertionError("Tempo de sincronização excedido.");
+                    try {
+                        new PedidoFrete(id, dono, rota, compartilhada, 10);
+                        return true;
+                    } catch (RegraNegocioException e) { return false; }
+                }));
+            }
+            largada.countDown();
+            int sucessos = 0;
+            for (Future<Boolean> tentativa : tentativas) if (tentativa.get(10, TimeUnit.SECONDS)) sucessos++;
+            verificar(sucessos == 1, "Somente uma solicitação concorrente reserva o veículo.");
+            verificar(!compartilhada.getDisponivel(), "Veículo permanece reservado após disputa.");
+        }
+        recusar(RegraNegocioException.class, () -> new PedidoFrete("p", dono, rota, null, 10));
+    }
+}

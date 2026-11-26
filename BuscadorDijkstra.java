@@ -56,7 +56,9 @@ public class BuscadorDijkstra implements BuscadorRota {
 
                 if (visitadas.contains(vizinho)) continue;
 
-                int novaDistancia = distanciaAtual + estrada.getDistancia();
+                long soma = (long) distanciaAtual + estrada.getDistancia();
+                if (soma >= Integer.MAX_VALUE) continue;
+                int novaDistancia = (int) soma;
 
                 if (novaDistancia < distancias.get(vizinho)) {
                     distancias.put(vizinho, novaDistancia);

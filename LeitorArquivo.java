@@ -1,35 +1,30 @@
 import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
+/** Importa a malha inicial no formato origem;destino;distancia. */
 public class LeitorArquivo {
-    private String caminho;
+    private final String caminho;
+    public LeitorArquivo(String caminho) { this.caminho = caminho; }
 
-    public LeitorArquivo(String caminho) {
-        this.caminho = caminho;
-    }
-
-    public void carregar(MalhaRodoviaria malha) {
-        try (BufferedReader br = new BufferedReader(new FileReader(caminho, StandardCharsets.UTF_8))) {
-            String linha = br.readLine();
-
-            if (linha == null) return;
-            
-            while (linha != null) {
-                String[] partes = linha.trim().split(";");
-
-                String origem = partes[0];
-                String destino = partes[1];
-                int distancia = Integer.parseInt(partes[2]);
-                
-                malha.adicionarEstrada(new Estrada(new Cidade(origem), new Cidade(destino), distancia));
-
-                linha = br.readLine();
+    public void carregar(MalhaRodoviaria malha) throws IOException {
+        try (BufferedReader br = Files.newBufferedReader(Path.of(caminho), StandardCharsets.UTF_8)) {
+            String linha;
+            int numero = 0;
+            while ((linha = br.readLine()) != null) {
+                numero++;
+                if (linha.trim().isEmpty()) continue;
+                try {
+                    String[] partes = linha.split(";", -1);
+                    if (partes.length != 3) throw new IllegalArgumentException("Esperado origem;destino;distancia.");
+                    malha.adicionarEstrada(new Estrada(new Cidade(partes[0]), new Cidade(partes[1]),
+                        Integer.parseInt(partes[2].trim())));
+                } catch (IllegalArgumentException e) {
+                    throw new IOException("Malha inválida na linha " + numero + ": " + e.getMessage(), e);
+                }
             }
-        } catch (IOException e) {
-            System.err.println("Erro ao ler o arquivo: " + e.getMessage());
-            e.printStackTrace();
         }
     }
 }

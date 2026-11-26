@@ -5,10 +5,10 @@ public class Furgao extends Veiculo {
     private double volumeCompartimentoM3;
 
     public Furgao(String placa, String modelo, double capacidadeCargaKg, double volumeCompartimentoM3) throws RegraNegocioException {
-        if (capacidadeCargaKg <= 450 || capacidadeCargaKg > 1500) throw new RegraNegocioException("A capacidade de carga do furgão deve ser maior que 450 kg e de até 1.500 kg.");
-        if (volumeCompartimentoM3 < 3.0) throw new RegraNegocioException("O compartimento de carga do furgão deve ter no mínimo 3,0 m³.");
-
         super(placa, modelo, capacidadeCargaKg);
+        if (capacidadeCargaKg <= 450 || capacidadeCargaKg > 1500) throw new RegraNegocioException("A capacidade de carga do furgão deve ser maior que 450 kg e de até 1.500 kg.");
+        if (!Double.isFinite(volumeCompartimentoM3) || volumeCompartimentoM3 < 3.0) throw new RegraNegocioException("O compartimento deve ter volume finito e mínimo de 3,0 m³.");
+
         this.volumeCompartimentoM3 = volumeCompartimentoM3;
     }
 

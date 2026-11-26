@@ -5,10 +5,10 @@ public class Motocicleta extends Veiculo {
     private int cilindradas;
 
     public Motocicleta(String placa, String modelo, double capacidadeCargaKg, int cilindradas) throws RegraNegocioException {
+        super(placa, modelo, capacidadeCargaKg);
         if (capacidadeCargaKg > 150) throw new RegraNegocioException("Uma motocicleta não pode ter capacidade de carga superior a 150 kg.");
         if (cilindradas < 100) throw new RegraNegocioException("A motocicleta deve ter no mínimo 100 cilindradas para realizar fretes.");
 
-        super(placa, modelo, capacidadeCargaKg);
         this.cilindradas = cilindradas;
     }
 

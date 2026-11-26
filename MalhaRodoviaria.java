@@ -33,7 +33,7 @@ public class MalhaRodoviaria {
     }
 
     public List<Estrada> vizinhas(String nome) {
-        if (existeCidade(nome)) return conexoes.get(nome);
+        if (existeCidade(nome)) return List.copyOf(conexoes.get(nome));
 
         return new ArrayList<>();
     }
@@ -50,5 +50,17 @@ public class MalhaRodoviaria {
 
     public int totalCidades() {
         return conexoes.size();
+    }
+
+    public List<Estrada> listarEstradas() {
+        List<Estrada> estradas = new ArrayList<>();
+        for (List<Estrada> vizinhas : conexoes.values()) {
+            for (Estrada estrada : vizinhas) {
+                if (estrada.getOrigem().getNome().compareTo(estrada.getDestino().getNome()) < 0) {
+                    estradas.add(estrada);
+                }
+            }
+        }
+        return List.copyOf(estradas);
     }
 }

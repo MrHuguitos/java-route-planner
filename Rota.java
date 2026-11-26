@@ -14,7 +14,10 @@ public class Rota {
 
     public Rota(boolean foiEncontrada, List<Cidade> caminho, int distanciaTotal) {
         this.foiEncontrada = foiEncontrada;
-        this.caminho = caminho;
+        if (caminho == null || distanciaTotal < 0 || (foiEncontrada && caminho.isEmpty())) {
+            throw new IllegalArgumentException("Rota inválida.");
+        }
+        this.caminho = List.copyOf(caminho);
         this.distanciaTotal = distanciaTotal;
     }
     
@@ -23,7 +26,7 @@ public class Rota {
     }
 
     public List<Cidade> getCaminho() {
-        return caminho;
+        return List.copyOf(caminho);
     }
 
     public int getDistanciaTotal() {

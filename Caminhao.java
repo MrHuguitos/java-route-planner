@@ -6,11 +6,11 @@ public class Caminhao extends Veiculo {
     private int quantidadeEixos;
 
     public Caminhao(String placa, String modelo, double capacidadeCargaKg, double volumeBauM3, int quantidadeEixos) throws RegraNegocioException {
+        super(placa, modelo, capacidadeCargaKg);
         if (capacidadeCargaKg <= 1500) throw new RegraNegocioException("Um caminhão de carga deve suportar mais de 1.500 kg.");
-        if (volumeBauM3 < 15.0) throw new RegraNegocioException("O baú do caminhão deve ter volume mínimo de 15,0 m³.");
+        if (!Double.isFinite(volumeBauM3) || volumeBauM3 < 15.0) throw new RegraNegocioException("O baú deve ter volume finito e mínimo de 15,0 m³.");
         if (quantidadeEixos < 2) throw new RegraNegocioException("O caminhão deve possuir pelo menos 2 eixos.");
 
-        super(placa, modelo, capacidadeCargaKg);
         this.volumeBauM3 = volumeBauM3;
         this.quantidadeEixos = quantidadeEixos;
     }
