@@ -110,19 +110,31 @@ public class SistemaFretes {
     }
 
     public List<String> simularCotacao(String origem, String destino, double peso) throws RegraNegocioException {
+        CotacaoFrete resultado = cotarFrete(origem, destino, peso);
+        List<String> linhas = new ArrayList<>();
+        linhas.add(resultado.rota().toString());
+        for (CotacaoFrete.Opcao opcao : resultado.opcoes()) {
+            Veiculo veiculo = opcao.veiculo();
+            linhas.add(opcao.atende()
+                ? veiculo.getPlaca() + " | " + veiculo.getModelo() + " | R$ " + opcao.valorFrete()
+                : veiculo.getPlaca() + " | Não atende: " + opcao.impedimento());
+        }
+        return linhas;
+    }
+
+    public CotacaoFrete cotarFrete(String origem, String destino, double peso) throws RegraNegocioException {
         Rota rota = consultarRota(origem, destino);
         if (!Double.isFinite(peso) || peso <= 0) throw new RegraNegocioException("Peso deve ser finito e positivo.");
-        List<String> cotacoes = new ArrayList<>();
-        cotacoes.add(rota.toString());
+        List<CotacaoFrete.Opcao> cotacoes = new ArrayList<>();
         for (Veiculo veiculo : frota.values()) {
             if (!veiculo.getDisponivel()) continue;
             try {
-                cotacoes.add(veiculo.getPlaca() + " | " + veiculo.getModelo() + " | R$ " + veiculo.calcularCustoFrete(rota, peso));
+                cotacoes.add(new CotacaoFrete.Opcao(veiculo, veiculo.calcularCustoFrete(rota, peso), null));
             } catch (RegraNegocioException e) {
-                cotacoes.add(veiculo.getPlaca() + " | Não atende: " + e.getMessage());
+                cotacoes.add(new CotacaoFrete.Opcao(veiculo, null, e.getMessage()));
             }
         }
-        return cotacoes;
+        return new CotacaoFrete(rota, peso, cotacoes);
     }
 
     public synchronized PedidoFrete solicitarPedido(String origem, String destino, String placa, double peso)
@@ -153,6 +165,13 @@ public class SistemaFretes {
     }
 
     public String gerarRelatorioOperacional() throws RegraNegocioException {
+        RelatorioOperacional relatorio = consultarRelatorioOperacional();
+        return "Faturamento (pagos, em trânsito e entregues; cancelados excluídos): R$ " + relatorio.faturamento()
+            + "\nVeículos em rota: " + relatorio.veiculosEmRota() + "\nVeículos reservados/alocados: " + relatorio.veiculosAlocados()
+            + "\nPedidos por status: " + new EnumMap<>(relatorio.pedidosPorStatus());
+    }
+
+    public RelatorioOperacional consultarRelatorioOperacional() throws RegraNegocioException {
         exigirGerente();
         Map<StatusPedido, Integer> totais = new EnumMap<>(StatusPedido.class);
         for (StatusPedido status : StatusPedido.values()) totais.put(status, 0);
@@ -165,8 +184,7 @@ public class SistemaFretes {
             if (pedido.getStatus() == StatusPedido.EM_TRANSITO) emRota++;
         }
         long alocados = frota.values().stream().filter(v -> !v.getDisponivel()).count();
-        return "Faturamento (pagos, em trânsito e entregues; cancelados excluídos): R$ " + faturamento
-            + "\nVeículos em rota: " + emRota + "\nVeículos reservados/alocados: " + alocados + "\nPedidos por status: " + totais;
+        return new RelatorioOperacional(faturamento, emRota, alocados, totais);
     }
 
     private Veiculo localizarVeiculo(String placa) throws RegraNegocioException {

@@ -1,7 +1,9 @@
 param(
     [string]$Malha = 'data/rn.txt',
     [string]$PastaDados = 'data/sistema',
-    [switch]$Testes
+    [switch]$Testes,
+    [ValidateSet('auto', 'sempre', 'nunca')]
+    [string]$Cores = 'auto'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,14 +25,51 @@ if ($versaoCompilador -notmatch 'javac (\d+)' -or [int]$Matches[1] -lt 21) {
 }
 
 Push-Location -LiteralPath $PSScriptRoot
+$modoConsoleAnterior = $null
+$handleConsoleProjeto = [IntPtr]::Zero
 try {
     New-Item -ItemType Directory -Path build/classes -Force | Out-Null
     $fontesProjeto = Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.java' | Select-Object -ExpandProperty FullName
     & $compiladorProjeto -encoding UTF-8 -Xlint:all -d build/classes $fontesProjeto
     if ($LASTEXITCODE -ne 0) { throw 'A compilação falhou.' }
-    if ($Testes) { & $javaProjeto -cp build/classes TestesSistema }
-    else { & $javaProjeto -cp build/classes Main $Malha $PastaDados }
+    $ansiConsoleProjeto = $false
+    $larguraConsoleProjeto = 76
+    if (-not [Console]::IsOutputRedirected) {
+        try {
+            $larguraConsoleProjeto = [Console]::WindowWidth - 1
+            if ($Cores -ne 'nunca') {
+                if (-not ('RoutePlannerConsole' -as [type])) {
+                    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class RoutePlannerConsole {
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern IntPtr GetStdHandle(int nStdHandle);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool GetConsoleMode(IntPtr handle, out uint mode);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool SetConsoleMode(IntPtr handle, uint mode);
+}
+'@
+                }
+                $handleConsoleProjeto = [RoutePlannerConsole]::GetStdHandle(-11)
+                [uint32]$modoAtualProjeto = 0
+                if ([RoutePlannerConsole]::GetConsoleMode($handleConsoleProjeto, [ref]$modoAtualProjeto)) {
+                    $ansiConsoleProjeto = [RoutePlannerConsole]::SetConsoleMode($handleConsoleProjeto, ($modoAtualProjeto -bor 4))
+                    if ($ansiConsoleProjeto) { $modoConsoleAnterior = $modoAtualProjeto }
+                }
+            }
+        } catch { $ansiConsoleProjeto = $false }
+    }
+    $parametrosJavaProjeto = @("-Drouteplanner.cores=$Cores",
+        "-Drouteplanner.ansi=$($ansiConsoleProjeto.ToString().ToLowerInvariant())",
+        "-Drouteplanner.largura=$larguraConsoleProjeto")
+    if ($Testes) { & $javaProjeto @parametrosJavaProjeto -cp build/classes TestesSistema }
+    else { & $javaProjeto @parametrosJavaProjeto -cp build/classes Main $Malha $PastaDados }
     if ($LASTEXITCODE -ne 0) { throw 'A execução falhou.' }
 } finally {
+    if ($null -ne $modoConsoleAnterior) {
+        [void][RoutePlannerConsole]::SetConsoleMode($handleConsoleProjeto, $modoConsoleAnterior)
+    }
     Pop-Location
 }

@@ -145,6 +145,35 @@ classDiagram
         +main(String[] args) void
         -executar() void
     }
+    class Terminal {
+        -boolean cores
+        -int largura
+        +menu(Usuario usuario) void
+        +cotacao(CotacaoFrete cotacao) void
+        +pedidos(List pedidos) void
+        +frota(List veiculos) void
+        +relatorio(RelatorioOperacional relatorio) void
+    }
+    class CotacaoFrete {
+        <<record>>
+        +Rota rota
+        +double pesoCargaKg
+        +List opcoes
+    }
+    class Opcao {
+        <<record interno>>
+        +Veiculo veiculo
+        +BigDecimal valorFrete
+        +String impedimento
+        +atende() boolean
+    }
+    class RelatorioOperacional {
+        <<record>>
+        +BigDecimal faturamento
+        +int veiculosEmRota
+        +long veiculosAlocados
+        +Map pedidosPorStatus
+    }
     class RegraNegocioException {
         +RegraNegocioException(String mensagem)
     }
@@ -196,6 +225,18 @@ classDiagram
     PedidoFrete ..> RegraNegocioException : lança
     Veiculo ..> RegraNegocioException : lança
     Main "1" --> "1" SistemaFretes : controla
+    Main "1" *-- "1" Terminal : apresenta
+    SistemaFretes ..> CotacaoFrete : calcula
+    SistemaFretes ..> RelatorioOperacional : totaliza
+    CotacaoFrete "1" *-- "0..*" Opcao : resultados por veículo
+    CotacaoFrete --> "1" Rota : percurso consultado
+    Opcao --> "1" Veiculo : avaliado
+    RelatorioOperacional ..> StatusPedido : quantidades por estado
+    Terminal ..> CotacaoFrete : mostra preços e motivos
+    Terminal ..> RelatorioOperacional : mostra totais
+    Terminal ..> Usuario : mostra sessão e dados
+    Terminal ..> PedidoFrete : mostra histórico
+    Terminal ..> Veiculo : mostra frota
     Main "1" --> "1" GerenciadorArquivos : persiste alterações
     Main ..> LeitorArquivo : inicializa malha
     GerenciadorArquivos ..> SistemaFretes : salva e reconstrói

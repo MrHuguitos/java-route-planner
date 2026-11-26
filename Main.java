@@ -12,16 +12,19 @@ public class Main {
     private final Scanner entrada;
     private final SistemaFretes sistema;
     private final GerenciadorArquivos arquivos;
+    private final Terminal terminal;
 
     private Main(Scanner entrada, SistemaFretes sistema, GerenciadorArquivos arquivos) {
         this.entrada = entrada;
         this.sistema = sistema;
         this.arquivos = arquivos;
+        this.terminal = Terminal.padrao();
     }
 
     public static void main(String[] args) {
+        Terminal terminal = Terminal.padrao();
         if (args.length > 2) {
-            System.err.println("Uso: java -cp build/classes Main [arquivo_malha] [pasta_dados]");
+            terminal.erro("Uso: java -cp build/classes Main [arquivo_malha] [pasta_dados]");
             return;
         }
         String malhaInicial = args.length > 0 ? args[0] : "data/rn.txt";
@@ -31,7 +34,7 @@ public class Main {
             SistemaFretes sistema;
             if (arquivos.existe()) {
                 sistema = arquivos.carregar();
-                System.out.println("Dados recuperados de " + pasta.resolve("sistema.txt"));
+                terminal.sucesso("Dados recuperados de " + pasta.resolve("sistema.txt"));
             } else {
                 MalhaRodoviaria malha = new MalhaRodoviaria();
                 new LeitorArquivo(malhaInicial).carregar(malha);
@@ -43,22 +46,23 @@ public class Main {
                 sistema.adicionarVeiculo(new Furgao("HIJ7K89", "Fiat Fiorino", 650, 3.3));
                 sistema.adicionarVeiculo(new Caminhao("LMN0P12", "VW Constellation", 6000, 35, 3));
                 arquivos.salvar(sistema);
-                System.out.println("Configuração inicial salva. Use a opção 1 para entrar.");
+                terminal.sucesso("Configuração inicial salva. Use a opção 1 para entrar.");
             }
-            System.out.println("Malha carregada: " + sistema.listarCidades().size() + " cidades.");
+            terminal.info("Malha carregada: " + sistema.listarCidades().size() + " cidades.");
             new Main(entrada, sistema, arquivos).executar();
         } catch (NoSuchElementException e) {
-            System.out.println("Entrada encerrada. Todas as operações confirmadas já foram salvas.");
+            terminal.info("Entrada encerrada. Todas as operações confirmadas já foram salvas.");
         } catch (IOException e) {
-            System.err.println("Falha de persistência: " + e.getMessage());
-            System.err.println("Aplicação encerrada. A última alteração pode não ter sido salva; verifique o arquivo antes de reiniciar.");
+            terminal.erro("Falha de persistência: " + e.getMessage());
+            terminal.aviso("Aplicação encerrada. A última alteração pode não ter sido salva; verifique o arquivo antes de reiniciar.");
         } catch (RegraNegocioException e) {
-            System.err.println("Falha na configuração: " + e.getMessage());
+            terminal.erro("Falha na configuração: " + e.getMessage());
         }
     }
 
     private void configurarGerente() throws RegraNegocioException {
-        System.out.println("Primeira execução: cadastre o gerente responsável.");
+        terminal.titulo("Configuração inicial");
+        terminal.info("Cadastre o gerente responsável para começar.");
         while (true) {
             try {
                 String nome = texto("Nome: ");
@@ -69,7 +73,7 @@ public class Main {
                 sistema.cadastrarPrimeiroGerente(new GerenteLogistica(UUID.randomUUID().toString(), nome, login, senha, matricula, hub));
                 return;
             } catch (IllegalArgumentException e) {
-                System.out.println("Cadastro inválido: " + e.getMessage());
+                terminal.erro("Cadastro inválido: " + e.getMessage());
             }
         }
     }
@@ -80,15 +84,20 @@ public class Main {
             try {
                 int opcao = inteiro("Opção: ");
                 boolean alterou = false;
+                PedidoFrete atualizado = null;
                 switch (opcao) {
-                    case 0: System.out.println("Encerrando o Route Planner."); return;
+                    case 0: terminal.sucesso("Sessão encerrada. Até a próxima!"); return;
                     case 1:
+                        terminal.titulo("Login / trocar usuário");
                         String login = texto("Login: ");
-                        System.out.println("Usuário autenticado: " + sistema.login(login, senha()));
+                        Usuario usuario = sistema.login(login, senha());
+                        terminal.sucesso("Bem-vindo(a), " + usuario.getNome() + "!");
+                        terminal.campo("Perfil", usuario.podeGerenciarFrotaEMalha() ? "Gerente de logística" : "Cliente");
                         break;
                     case 2: cadastrarVeiculo(); alterou = true; break;
-                    case 3: sistema.listarFrota().forEach(System.out::println); break;
+                    case 3: terminal.frota(sistema.listarFrota()); break;
                     case 4:
+                        terminal.titulo("Remover / atualizar veículo");
                         String acao = texto("Remover (r) ou atualizar modelo (a)? ");
                         String placa = texto("Placa: ");
                         if (acao.equalsIgnoreCase("r")) sistema.removerVeiculo(placa);
@@ -96,12 +105,16 @@ public class Main {
                         else throw new IllegalArgumentException("Escolha r ou a.");
                         alterou = true;
                         break;
-                    case 5: sistema.cadastrarCidade(texto("Nome da nova cidade: ")); alterou = true; break;
+                    case 5:
+                        terminal.titulo("Cadastrar cidade");
+                        sistema.cadastrarCidade(texto("Nome da nova cidade: ")); alterou = true; break;
                     case 6:
+                        terminal.titulo("Cadastrar estrada");
                         sistema.cadastrarEstrada(texto("Origem: "), texto("Destino: "), inteiro("Distância (km inteiros): "));
                         alterou = true;
                         break;
                     case 7:
+                        terminal.titulo("Cadastrar cliente");
                         String nome = texto("Nome do cliente: ");
                         String novoLogin = texto("Login: ");
                         String novaSenha = senha();
@@ -110,35 +123,43 @@ public class Main {
                         alterou = true;
                         break;
                     case 8:
-                        System.out.println(sistema.getUsuarioAtual());
-                        sistema.consultarPedidos().forEach(System.out::println);
+                        terminal.usuario(sistema.getUsuarioAtual());
+                        terminal.pedidos(sistema.consultarPedidos());
                         break;
                     case 9:
-                        sistema.simularCotacao(texto("Origem: "), texto("Destino: "), decimal("Peso (kg): ")).forEach(System.out::println);
+                        terminal.titulo("Simular cotação");
+                        terminal.cotacao(sistema.cotarFrete(texto("Origem: "), texto("Destino: "), decimal("Peso (kg): ")));
                         break;
                     case 10:
+                        terminal.titulo("Solicitar pedido de frete");
                         PedidoFrete pedido = sistema.solicitarPedido(texto("Origem: "), texto("Destino: "), texto("Placa escolhida na cotação: "), decimal("Peso (kg): "));
                         arquivos.salvar(sistema);
-                        System.out.println("Pedido criado e salvo:\n" + pedido);
+                        terminal.sucesso("Pedido criado e salvo. Veículo reservado.");
+                        terminal.pedido(pedido);
                         break;
-                    case 11: mudarStatus(StatusPedido.PAGO); alterou = true; break;
-                    case 12: mudarStatus(StatusPedido.EM_TRANSITO); alterou = true; break;
-                    case 13: mudarStatus(StatusPedido.ENTREGUE); alterou = true; break;
-                    case 14: mudarStatus(StatusPedido.CANCELADO); alterou = true; break;
-                    case 15: System.out.println(sistema.gerarRelatorioOperacional()); break;
-                    default: System.out.println("Opção inválida. Escolha de 0 a 15.");
+                    case 11: atualizado = mudarStatus(StatusPedido.PAGO); alterou = atualizado != null; break;
+                    case 12: atualizado = mudarStatus(StatusPedido.EM_TRANSITO); alterou = atualizado != null; break;
+                    case 13: atualizado = mudarStatus(StatusPedido.ENTREGUE); alterou = atualizado != null; break;
+                    case 14: atualizado = mudarStatus(StatusPedido.CANCELADO); alterou = atualizado != null; break;
+                    case 15: terminal.relatorio(sistema.consultarRelatorioOperacional()); break;
+                    default: terminal.aviso("Opção inválida. Escolha de 0 a 15.");
                 }
                 if (alterou) {
                     arquivos.salvar(sistema);
-                    System.out.println("Operação concluída e salva.");
+                    terminal.sucesso("Operação concluída e salva.");
+                    if (atualizado != null) terminal.pedido(atualizado);
                 }
             } catch (RegraNegocioException | IllegalArgumentException e) {
-                System.out.println("Operação recusada: " + e.getMessage());
+                terminal.erro(e instanceof NumberFormatException
+                    ? "Digite um número válido. Para decimais, use vírgula ou ponto."
+                    : "Operação recusada: " + e.getMessage());
             }
+            aguardarLeitura();
         }
     }
 
     private void cadastrarVeiculo() throws RegraNegocioException {
+        terminal.titulo("Cadastrar veículo");
         String tipo = texto("Tipo (1 moto, 2 carro, 3 furgão, 4 caminhão): ");
         String placa = texto("Placa: ");
         String modelo = texto("Modelo: ");
@@ -154,31 +175,64 @@ public class Main {
         sistema.cadastrarVeiculo(veiculo);
     }
 
-    private void mudarStatus(StatusPedido status) throws RegraNegocioException {
-        sistema.consultarPedidos().forEach(System.out::println);
-        sistema.alterarStatus(texto("ID completo do pedido: "), status);
+    private PedidoFrete mudarStatus(StatusPedido status) throws RegraNegocioException {
+        Usuario usuario = sistema.getUsuarioAtual();
+        boolean operacional = status == StatusPedido.EM_TRANSITO || status == StatusPedido.ENTREGUE;
+        if (operacional != usuario.podeGerenciarFrotaEMalha()) {
+            throw new RegraNegocioException(operacional ? "Operação exclusiva do gerente." : "Operação exclusiva de clientes.");
+        }
+        terminal.titulo(switch (status) {
+            case PAGO -> "Pagar pedido";
+            case EM_TRANSITO -> "Despachar carga";
+            case ENTREGUE -> "Confirmar entrega";
+            case CANCELADO -> "Cancelar pedido";
+            default -> "Atualizar pedido";
+        });
+        terminal.info(switch (status) {
+            case PAGO -> "Selecione um pedido aguardando pagamento.";
+            case EM_TRANSITO -> "Somente pedidos pagos podem ser despachados.";
+            case ENTREGUE -> "Somente pedidos em trânsito podem ser concluídos.";
+            case CANCELADO -> "Cancelamento permitido apenas antes do despacho da carga.";
+            default -> "Selecione um pedido disponível para esta ação.";
+        });
+        var disponiveis = sistema.consultarPedidos().stream().filter(p -> switch (status) {
+            case PAGO -> p.getStatus() == StatusPedido.AGUARDANDO_PAGAMENTO;
+            case EM_TRANSITO -> p.getStatus() == StatusPedido.PAGO;
+            case ENTREGUE -> p.getStatus() == StatusPedido.EM_TRANSITO;
+            case CANCELADO -> p.getStatus() == StatusPedido.AGUARDANDO_PAGAMENTO || p.getStatus() == StatusPedido.PAGO;
+            default -> false;
+        }).toList();
+        if (disponiveis.isEmpty()) {
+            terminal.aviso("Nenhum pedido disponível para esta ação.");
+            return null;
+        }
+        terminal.pedidos(disponiveis);
+        String id = texto("ID completo do pedido: ");
+        sistema.alterarStatus(id, status);
+        return disponiveis.stream().filter(p -> p.getId().equals(id)).findFirst().orElseThrow();
     }
 
     private void menu() {
-        System.out.println("\n--- Route Planner | G = gerente, C = cliente ---");
-        System.out.println("1 Login / trocar usuário              2 Cadastrar veículo [G]");
-        System.out.println("3 Listar frota [G]                    4 Remover / atualizar veículo [G]");
-        System.out.println("5 Cadastrar cidade [G]                6 Cadastrar estrada [G]");
-        System.out.println("7 Cadastrar cliente (público)         8 Meus dados / pedidos (todos para G)");
-        System.out.println("9 Simular cotação                     10 Solicitar frete [C]");
-        System.out.println("11 Pagar pedido [C]                   12 Despachar carga [G]");
-        System.out.println("13 Confirmar entrega [G]              14 Cancelar pedido [C]");
-        System.out.println("15 Relatório operacional [G]          0 Sair");
+        Usuario usuario = null;
+        try { usuario = sistema.getUsuarioAtual(); } catch (RegraNegocioException e) { /* Sessão ainda não iniciada. */ }
+        terminal.menu(usuario);
+    }
+
+    private void aguardarLeitura() {
+        Console console = System.console();
+        if (console != null && console.readLine("%s", terminal.pergunta("Pressione Enter para voltar ao menu...")) == null) {
+            throw new NoSuchElementException();
+        }
     }
 
     private String texto(String mensagem) {
         Console console = System.console();
         if (console != null) {
-            String linha = console.readLine("%s", mensagem);
+            String linha = console.readLine("%s", terminal.pergunta(mensagem));
             if (linha == null) throw new NoSuchElementException();
             return linha.trim();
         }
-        System.out.print(mensagem);
+        System.out.print(terminal.pergunta(mensagem));
         return entrada.nextLine().trim();
     }
 
@@ -194,7 +248,7 @@ public class Main {
     private String senha() {
         Console console = System.console();
         if (console == null) return texto("Senha (mínimo 6 caracteres): ");
-        char[] caracteres = console.readPassword("Senha (mínimo 6 caracteres): ");
+        char[] caracteres = console.readPassword("%s", terminal.pergunta("Senha (mínimo 6 caracteres): "));
         if (caracteres == null) throw new NoSuchElementException();
         try { return new String(caracteres); } finally { Arrays.fill(caracteres, '\0'); }
     }

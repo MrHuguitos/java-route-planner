@@ -16,7 +16,7 @@
     output { min-width: 52px; text-align: center; font-size: 14px; }
     #viewport { position: relative; overflow: hidden; height: calc(100dvh - 156px); min-height: 300px; touch-action: none; cursor: grab; }
     #viewport:active { cursor: grabbing; }
-    #diagram { position: absolute; left: 0; top: 0; width: 5015.869140625px; height: 4013.5px; transform-origin: 0 0; pointer-events: none; user-select: none; }
+    #diagram { position: absolute; left: 0; top: 0; width: 5294.24169921875px; height: 4411px; transform-origin: 0 0; pointer-events: none; user-select: none; }
     @media (max-width: 600px) { header { padding: 14px; } #viewport { height: calc(100dvh - 210px); } }
   </style>
 </head>
@@ -46,9 +46,9 @@
       document.getElementById('zoom').textContent = `${Math.round(scale * 100)}%`;
     }
     function fit() {
-      scale = Math.min((viewport.clientWidth - 32) / 5015.869140625, (viewport.clientHeight - 32) / 4013.5);
-      x = (viewport.clientWidth - 5015.869140625 * scale) / 2;
-      y = (viewport.clientHeight - 4013.5 * scale) / 2;
+      scale = Math.min((viewport.clientWidth - 32) / 5294.24169921875, (viewport.clientHeight - 32) / 4411);
+      x = (viewport.clientWidth - 5294.24169921875 * scale) / 2;
+      y = (viewport.clientHeight - 4411 * scale) / 2;
       draw();
     }
     function zoomTo(next, cx = viewport.clientWidth / 2, cy = viewport.clientHeight / 2) {

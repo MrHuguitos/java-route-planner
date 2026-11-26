@@ -52,6 +52,20 @@ Quando o Java dispõe de um console, a senha é digitada sem eco. Em terminais i
 
 A leitura interativa usa `Console` também para os demais campos, preservando os acentos na codificação do terminal Windows. Sem console, o `Scanner` segue a propriedade `stdin.encoding` do JDK, com UTF-8 como alternativa. Se uma cidade não estiver cadastrada, a mensagem identifica a origem ou o destino ausente; isso é diferente de duas cidades existentes sem conexão.
 
+### Visualização no terminal
+
+O menu é dividido por assunto e mostra a sessão atual. Cotações separam veículos aptos e recusados, com percurso, peso, capacidade e preço em reais. Pedidos aparecem em blocos agrupados por estado, com o ID completo; a frota e o relatório também têm campos separados. Resultados vazios e erros exibem mensagens próprias.
+
+As cores destacam sucessos em verde, avisos em amarelo, erros em vermelho e títulos em ciano. Rótulos acompanham as cores, permitindo a leitura sem elas. Em terminais interativos, pressione Enter após ler o resultado para retornar ao menu; entradas redirecionadas não têm essa pausa.
+
+```powershell
+.\executar.ps1                 # Cores automáticas quando suportadas
+.\executar.ps1 -Cores nunca    # Saída sem cores
+.\executar.ps1 -Cores sempre   # Força cores ANSI
+```
+
+No Windows, o script tenta habilitar ANSI apenas durante a execução e restaura o modo anterior ao sair. Sem suporte detectado, a saída automática usa texto simples. A variável `NO_COLOR` desativa as cores. Para executar diretamente com Java, use `-Drouteplanner.cores=sempre` ou `-Drouteplanner.cores=nunca` antes de `-cp`; `-Drouteplanner.largura=76` ajusta a largura (entre 48 e 100 colunas).
+
 ## As 15 funcionalidades
 
 | Nº | Funcionalidade | Permissão / comportamento |
@@ -181,5 +195,6 @@ Para abrir a versão visual local com zoom e movimento, abra [docs/diagrama-clas
 - **Domínio:** `Usuario`, `Cliente`, `GerenteLogistica`, `PedidoFrete`, `StatusPedido`, `Veiculo` e subclasses, `Cidade`, `Estrada` e `Rota`.
 - **Rotas:** `BuscadorRota` define a estratégia; `BuscadorDijkstra` a implementa; `PlanejadorRotas` delega a busca.
 - **Controle:** `SistemaFretes` concentra cadastros, sessão, permissões, pedidos e relatório. `Main` lê o terminal e salva as mutações confirmadas.
+- **Apresentação:** `Terminal` formata menu, cotações, pedidos, frota e relatório. `CotacaoFrete` (com suas opções) e `RelatorioOperacional` transportam resultados numéricos para a interface; as regras continuam em `SistemaFretes` e nas classes de domínio.
 - **Persistência:** `LeitorArquivo` importa a malha inicial; `GerenciadorArquivos` grava e recupera todo o estado.
 - **Validação:** `RegraNegocioException` representa recusas de negócio; `TestesSistema` exercita os fluxos completos.

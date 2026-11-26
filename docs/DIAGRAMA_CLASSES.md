@@ -152,6 +152,35 @@ classDiagram
         +main(String[] args) void
         -executar() void
     }
+    class Terminal {
+        -boolean cores
+        -int largura
+        +menu(Usuario usuario) void
+        +cotacao(CotacaoFrete cotacao) void
+        +pedidos(List pedidos) void
+        +frota(List veiculos) void
+        +relatorio(RelatorioOperacional relatorio) void
+    }
+    class CotacaoFrete {
+        <<record>>
+        +Rota rota
+        +double pesoCargaKg
+        +List opcoes
+    }
+    class Opcao {
+        <<record interno>>
+        +Veiculo veiculo
+        +BigDecimal valorFrete
+        +String impedimento
+        +atende() boolean
+    }
+    class RelatorioOperacional {
+        <<record>>
+        +BigDecimal faturamento
+        +int veiculosEmRota
+        +long veiculosAlocados
+        +Map pedidosPorStatus
+    }
     class RegraNegocioException {
         +RegraNegocioException(String mensagem)
     }
@@ -203,6 +232,18 @@ classDiagram
     PedidoFrete ..> RegraNegocioException : lança
     Veiculo ..> RegraNegocioException : lança
     Main "1" --> "1" SistemaFretes : controla
+    Main "1" *-- "1" Terminal : apresenta
+    SistemaFretes ..> CotacaoFrete : calcula
+    SistemaFretes ..> RelatorioOperacional : totaliza
+    CotacaoFrete "1" *-- "0..*" Opcao : resultados por veículo
+    CotacaoFrete --> "1" Rota : percurso consultado
+    Opcao --> "1" Veiculo : avaliado
+    RelatorioOperacional ..> StatusPedido : quantidades por estado
+    Terminal ..> CotacaoFrete : mostra preços e motivos
+    Terminal ..> RelatorioOperacional : mostra totais
+    Terminal ..> Usuario : mostra sessão e dados
+    Terminal ..> PedidoFrete : mostra histórico
+    Terminal ..> Veiculo : mostra frota
     Main "1" --> "1" GerenciadorArquivos : persiste alterações
     Main ..> LeitorArquivo : inicializa malha
     GerenciadorArquivos ..> SistemaFretes : salva e reconstrói
@@ -218,5 +259,7 @@ classDiagram
 ```
 
 `Node_Busca` é uma classe privada estática de `BuscadorDijkstra`, e `Acao` é uma interface funcional privada de `TestesSistema`. Tipos da biblioteca padrão aparecem apenas quando explicam uma implementação de interface ou herança; getters e construtores repetitivos foram omitidos para facilitar a leitura. `Cliente.cidadeBase` e `GerenteLogistica.hubResponsavel` são textos, não associações diretas a `Cidade`.
+
+`CotacaoFrete` e `RelatorioOperacional` são records usados para levar resultados à interface; `Opcao` é um record interno de `CotacaoFrete`. Os atributos exibidos nesses records representam seus componentes, acessados por métodos como `rota()` e `faturamento()`. `Terminal` cuida apenas da apresentação, incluindo cores opcionais, sem persistir dados ou decidir permissões.
 
 Restrições adicionais: um veículo tem **0..1 pedidos ativos**, embora admita muitos históricos; cliente só altera seus próprios pedidos e somente em pagamento/cancelamento; gerente só realiza os avanços operacionais previstos. A composição lógica da rota representa o caminho contratado, cujo conteúdo é preservado por cópia imutável.
