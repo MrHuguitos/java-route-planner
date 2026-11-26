@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.Scanner;
@@ -40,6 +41,7 @@ public class TestesSistema {
             testarDijkstraEValidacoes();
             testarTransicoesEConcorrencia();
             testarEntradaERotaRN();
+            testarPermissoesAntesDosFormularios();
             System.out.println("OK: " + verificacoes + " verificações de regras, autorização, persistência e rotas.");
         } finally {
             // Só os arquivos conhecidos deste teste; não remove diretórios do usuário recursivamente.
@@ -289,5 +291,76 @@ public class TestesSistema {
             verificar(e.getMessage().equals("Cidade de destino não cadastrada: Macaiba"),
                 "Cidade ausente é distinguida de falta de conexão.");
         }
+    }
+
+    private static void testarPermissoesAntesDosFormularios() throws Exception {
+        Path pasta = Files.createTempDirectory("route-planner-menu-");
+        try {
+            MalhaRodoviaria malha = new MalhaRodoviaria();
+            malha.adicionarEstrada(new Estrada(new Cidade("Natal"), new Cidade("Macaíba"), 35));
+            SistemaFretes sistema = new SistemaFretes(malha);
+            sistema.cadastrarPrimeiroGerente(new GerenteLogistica("g", "Gerente", "admin", "senha123", "M", "Natal"));
+            sistema.cadastrarCliente("Cliente", "cliente", "senha456", "doc1", "Natal");
+            try (GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) { arquivos.salvar(sistema); }
+            byte[] antes = Files.readAllBytes(pasta.resolve("sistema.txt"));
+
+            String cliente = executarMenu(pasta, "1\ncliente\nsenha456\n2\n3\n4\n5\n6\n12\n13\n15\n0\n");
+            verificar(cliente.split("Operação exclusiva do gerente\\.", -1).length - 1 == 8,
+                "Cliente bloqueado imediatamente nas oito operações de gerente.");
+            verificar(!cliente.contains("Tipo (1 moto") && !cliente.contains("> Placa:")
+                && !cliente.contains("Nome da nova cidade:") && !cliente.contains("> Origem:"),
+                "Operações recusadas não abrem formulários nem consomem os próximos comandos.");
+            verificar(!cliente.contains("2  Cadastrar veículo") && !cliente.contains("12 Despachar carga")
+                && !cliente.contains("15 Relatório operacional"), "Menu de cliente oculta ações de gerente.");
+            verificar(cliente.contains("10 Solicitar frete") && cliente.contains("11 Pagar pedido")
+                && cliente.contains("14 Cancelar pedido"), "Menu de cliente mantém suas operações.");
+
+            String gerente = executarMenu(pasta, "1\nadmin\nsenha123\n10\n11\n14\n0\n");
+            verificar(gerente.split("Operação exclusiva de clientes\\.", -1).length - 1 == 3,
+                "Gerente bloqueado nas operações exclusivas de clientes.");
+            verificar(!gerente.contains("> Origem:") && !gerente.contains("ID completo do pedido:"),
+                "Gerente não preenche pedidos de cliente.");
+            verificar(gerente.contains("2  Cadastrar veículo") && gerente.contains("15 Relatório operacional")
+                && !gerente.contains("10 Solicitar frete"), "Menu de gerente mostra apenas suas opções.");
+
+            String anonimo = executarMenu(pasta, "2\n3\n4\n5\n6\n8\n9\n10\n11\n12\n13\n14\n15\n0\n");
+            verificar(anonimo.split("Realize login primeiro", -1).length - 1 == 13,
+                "Sem sessão, todas as operações protegidas exigem login antes dos dados.");
+            verificar(!anonimo.contains("8  Meus dados") && !anonimo.contains("9  Simular cotação")
+                && anonimo.contains("7  Cadastrar cliente"), "Menu público mostra somente acesso e cadastro.");
+
+            String falha = executarMenu(pasta, "1\nadmin\nsenha123\n1\nadmin\nerrada\n2\n0\n");
+            verificar(falha.contains("Login ou senha inválidos.") && falha.contains("Realize login primeiro")
+                && !falha.contains("Tipo (1 moto"), "Login inválido retira acesso da sessão anterior.");
+            verificar(Arrays.equals(antes, Files.readAllBytes(pasta.resolve("sistema.txt"))),
+                "Tentativas de acesso recusadas não alteram a base.");
+
+            String permitido = executarMenu(pasta, "1\nadmin\nsenha123\n2\n1\nTEST1\nMoto teste\n40\n160\n3\n0\n");
+            verificar(permitido.contains("Tipo (1 moto") && permitido.contains("TEST1 | Moto teste")
+                && permitido.contains("Operação concluída e salva."), "Gerente autorizado continua cadastrando veículos.");
+            String cotacao = executarMenu(pasta, "1\ncliente\nsenha456\n9\nNatal\nMacaíba\n10\n0\n");
+            verificar(cotacao.contains("Percurso: Natal -> Macaíba") && cotacao.contains("VEÍCULOS QUE ATENDEM (1)"),
+                "Cliente autorizado continua cotando fretes.");
+        } finally {
+            Files.deleteIfExists(pasta.resolve("sistema.txt"));
+            Files.deleteIfExists(pasta.resolve("sistema.lock"));
+            Files.deleteIfExists(pasta);
+        }
+    }
+
+    private static String executarMenu(Path pasta, String entrada) throws Exception {
+        String executavel = Path.of(System.getProperty("java.home"), "bin",
+            System.getProperty("os.name").startsWith("Windows") ? "java.exe" : "java").toString();
+        Process processo = new ProcessBuilder(executavel, "-Dstdin.encoding=UTF-8", "-Dstdout.encoding=UTF-8",
+            "-Dstderr.encoding=UTF-8", "-Drouteplanner.cores=nunca", "-cp", System.getProperty("java.class.path"),
+            "Main", "data/rn.txt", pasta.toString()).redirectErrorStream(true).start();
+        try {
+            try (var stdin = processo.getOutputStream()) { stdin.write(entrada.getBytes(StandardCharsets.UTF_8)); }
+            String saida = new String(processo.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!processo.waitFor(10, TimeUnit.SECONDS) || processo.exitValue() != 0) {
+                throw new AssertionError("A execução do menu falhou: " + saida);
+            }
+            return saida;
+        } finally { processo.destroy(); }
     }
 }

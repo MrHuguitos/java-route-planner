@@ -54,7 +54,9 @@ A leitura interativa usa `Console` também para os demais campos, preservando os
 
 ### Visualização no terminal
 
-O menu é dividido por assunto e mostra a sessão atual. Cotações separam veículos aptos e recusados, com percurso, peso, capacidade e preço em reais. Pedidos aparecem em blocos agrupados por estado, com o ID completo; a frota e o relatório também têm campos separados. Resultados vazios e erros exibem mensagens próprias.
+O menu é dividido por assunto, mostra a sessão atual e exibe somente as opções permitidas para o perfil. Sem login, ficam disponíveis entrar, cadastrar cliente e sair. Mesmo que alguém digite o número de uma ação oculta, a permissão é verificada antes de abrir o formulário ou pedir dados. A camada de negócio também mantém suas próprias validações de autorização.
+
+Cotações separam veículos aptos e recusados, com percurso, peso, capacidade e preço em reais. Pedidos aparecem em blocos agrupados por estado, com o ID completo; a frota e o relatório também têm campos separados. Resultados vazios e erros exibem mensagens próprias.
 
 As cores destacam sucessos em verde, avisos em amarelo, erros em vermelho e títulos em ciano. Rótulos acompanham as cores, permitindo a leitura sem elas. Em terminais interativos, pressione Enter após ler o resultado para retornar ao menu; entradas redirecionadas não têm essa pausa.
 

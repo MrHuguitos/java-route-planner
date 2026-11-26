@@ -83,6 +83,7 @@ public class Main {
             menu();
             try {
                 int opcao = inteiro("Opção: ");
+                validarAcesso(opcao);
                 boolean alterou = false;
                 PedidoFrete atualizado = null;
                 switch (opcao) {
@@ -173,6 +174,21 @@ public class Main {
             default: throw new IllegalArgumentException("Tipo de veículo inválido.");
         }
         sistema.cadastrarVeiculo(veiculo);
+    }
+
+    /** Bloqueia a navegação antes de abrir formulários ou pedir dados. */
+    private void validarAcesso(int opcao) throws RegraNegocioException {
+        if (opcao < 2 || opcao > 15 || opcao == 7) return;
+        Usuario usuario = sistema.getUsuarioAtual();
+        switch (opcao) {
+            case 2, 3, 4, 5, 6, 12, 13, 15:
+                if (!usuario.podeGerenciarFrotaEMalha()) throw new RegraNegocioException("Operação exclusiva do gerente.");
+                break;
+            case 10, 11, 14:
+                if (!(usuario instanceof Cliente)) throw new RegraNegocioException("Operação exclusiva de clientes.");
+                break;
+            default: break;
+        }
     }
 
     private PedidoFrete mudarStatus(StatusPedido status) throws RegraNegocioException {

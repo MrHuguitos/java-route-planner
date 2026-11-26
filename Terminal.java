@@ -134,12 +134,20 @@ public class Terminal {
         titulo("Route Planner | Gestão de fretes");
         if (usuario == null) info("Sessão: não autenticado. Entre em 1 ou cadastre um cliente em 7.");
         else campo("Conectado", usuario.getNome() + " | " + (usuario.podeGerenciarFrotaEMalha() ? "Gerente de logística" : "Cliente"));
-        info("[G] Gerente   [C] Cliente   Demais: conforme a sessão");
-        secaoMenu("ACESSO", "1  Login / trocar usuário", "7  Cadastrar cliente", "8  Meus dados / pedidos");
-        secaoMenu("FROTA E MALHA [G]", "2  Cadastrar veículo", "3  Consultar frota", "4  Remover / atualizar veículo",
-            "5  Cadastrar cidade", "6  Cadastrar estrada");
-        secaoMenu("FRETES", "9  Simular cotação", "10 Solicitar frete [C]", "11 Pagar pedido [C]", "14 Cancelar pedido [C]");
-        secaoMenu("OPERAÇÃO [G]", "12 Despachar carga", "13 Confirmar entrega", "15 Relatório operacional");
+        info("Exibindo apenas as ações permitidas para esta sessão.");
+        if (usuario == null) {
+            secaoMenu("ACESSO", "1  Login / trocar usuário", "7  Cadastrar cliente");
+        } else {
+            secaoMenu("ACESSO", "1  Login / trocar usuário", "7  Cadastrar cliente", "8  Meus dados / pedidos");
+            if (usuario.podeGerenciarFrotaEMalha()) {
+                secaoMenu("FROTA E MALHA", "2  Cadastrar veículo", "3  Consultar frota", "4  Remover / atualizar veículo",
+                    "5  Cadastrar cidade", "6  Cadastrar estrada");
+                secaoMenu("CONSULTAS", "9  Simular cotação");
+                secaoMenu("OPERAÇÃO", "12 Despachar carga", "13 Confirmar entrega", "15 Relatório operacional");
+            } else if (usuario instanceof Cliente) {
+                secaoMenu("FRETES", "9  Simular cotação", "10 Solicitar frete", "11 Pagar pedido", "14 Cancelar pedido");
+            }
+        }
         saida.println();
         texto("0  Sair", FORTE);
         saida.println(cor("-".repeat(largura), AZUL));
