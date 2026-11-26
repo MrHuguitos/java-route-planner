@@ -1,5 +1,6 @@
 import java.io.Console;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -25,7 +26,7 @@ public class Main {
         }
         String malhaInicial = args.length > 0 ? args[0] : "data/rn.txt";
         Path pasta = Path.of(args.length > 1 ? args[1] : "data/sistema");
-        try (Scanner entrada = new Scanner(System.in, StandardCharsets.UTF_8);
+        try (Scanner entrada = new Scanner(System.in, charsetEntrada());
                 GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) {
             SistemaFretes sistema;
             if (arquivos.existe()) {
@@ -171,8 +172,20 @@ public class Main {
     }
 
     private String texto(String mensagem) {
+        Console console = System.console();
+        if (console != null) {
+            String linha = console.readLine("%s", mensagem);
+            if (linha == null) throw new NoSuchElementException();
+            return linha.trim();
+        }
         System.out.print(mensagem);
         return entrada.nextLine().trim();
+    }
+
+    // O JDK informa a codificação da entrada; no Windows ela pode diferir do UTF-8.
+    // No terminal interativo, texto() e senha() usam diretamente o mesmo Console.
+    static Charset charsetEntrada() {
+        return Charset.forName(System.getProperty("stdin.encoding", StandardCharsets.UTF_8.name()));
     }
 
     private int inteiro(String mensagem) { return Integer.parseInt(texto(mensagem)); }

@@ -1,4 +1,5 @@
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -6,6 +7,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Scanner;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -37,6 +39,7 @@ public class TestesSistema {
             testarFluxo(pasta);
             testarDijkstraEValidacoes();
             testarTransicoesEConcorrencia();
+            testarEntradaERotaRN();
             System.out.println("OK: " + verificacoes + " verificações de regras, autorização, persistência e rotas.");
         } finally {
             // Só os arquivos conhecidos deste teste; não remove diretórios do usuário recursivamente.
@@ -250,5 +253,41 @@ public class TestesSistema {
             verificar(!compartilhada.getDisponivel(), "Veículo permanece reservado após disputa.");
         }
         recusar(RegraNegocioException.class, () -> new PedidoFrete("p", dono, rota, null, 10));
+    }
+
+    private static void testarEntradaERotaRN() throws Exception {
+        String anterior = System.getProperty("stdin.encoding");
+        try {
+            for (String codificacao : new String[] {"UTF-8", "IBM850", "windows-1252"}) {
+                System.setProperty("stdin.encoding", codificacao);
+                byte[] bytes = "Macaíba\n".getBytes(java.nio.charset.Charset.forName(codificacao));
+                try (Scanner entrada = new Scanner(new ByteArrayInputStream(bytes), Main.charsetEntrada())) {
+                    verificar(entrada.nextLine().equals("Macaíba"), "Acento preservado na entrada " + codificacao);
+                }
+            }
+        } finally {
+            if (anterior == null) System.clearProperty("stdin.encoding");
+            else System.setProperty("stdin.encoding", anterior);
+        }
+        MalhaRodoviaria malha = new MalhaRodoviaria();
+        new LeitorArquivo("data/rn.txt").carregar(malha);
+        SistemaFretes sistema = new SistemaFretes(malha);
+        sistema.cadastrarPrimeiroGerente(new GerenteLogistica("g", "Gerente", "admin", "senha123", "m", "Natal"));
+        sistema.login("admin", "senha123");
+        sistema.cadastrarVeiculo(new Motocicleta("M1", "Moto", 40, 160));
+        sistema.cadastrarVeiculo(new Carro("C1", "Carro", 350, 510));
+        Rota rota = sistema.consultarRota("Natal", "Macaíba");
+        verificar(rota.getDistanciaTotal() == 35 && rota.getCaminho().size() == 3,
+            "Natal -> Parnamirim -> Macaíba: 35 km.");
+        List<String> cotacao = sistema.simularCotacao("Natal", "Macaíba", 200);
+        verificar(cotacao.stream().anyMatch(c -> c.contains("C1 | Carro | R$ 123.50")), "Carro atende os 200 kg.");
+        verificar(cotacao.stream().anyMatch(c -> c.startsWith("M1 | Não atende:")), "Moto recusa os 200 kg.");
+        try {
+            sistema.consultarRota("Natal", "Macaiba");
+            throw new AssertionError("Cidade inexistente deveria ter mensagem própria.");
+        } catch (RegraNegocioException e) {
+            verificar(e.getMessage().equals("Cidade de destino não cadastrada: Macaiba"),
+                "Cidade ausente é distinguida de falta de conexão.");
+        }
     }
 }

@@ -102,6 +102,8 @@ public class SistemaFretes {
 
     public Rota consultarRota(String origem, String destino) throws RegraNegocioException {
         getUsuarioAtual();
+        if (!malha.existeCidade(origem)) throw new RegraNegocioException("Cidade de origem não cadastrada: " + origem);
+        if (!malha.existeCidade(destino)) throw new RegraNegocioException("Cidade de destino não cadastrada: " + destino);
         Rota rota = planejador.planejar(malha, origem, destino);
         if (!rota.foiEncontrada()) throw new RegraNegocioException("Não há rota entre as cidades informadas.");
         return rota;

@@ -50,6 +50,8 @@ java -cp build/classes Main [arquivo_malha] [pasta_dados]
 
 Quando o Java dispõe de um console, a senha é digitada sem eco. Em terminais integrados/entrada redirecionada sem `System.console()`, a leitura usa `Scanner` e pode exibir a digitação.
 
+A leitura interativa usa `Console` também para os demais campos, preservando os acentos na codificação do terminal Windows. Sem console, o `Scanner` segue a propriedade `stdin.encoding` do JDK, com UTF-8 como alternativa. Se uma cidade não estiver cadastrada, a mensagem identifica a origem ou o destino ausente; isso é diferente de duas cidades existentes sem conexão.
+
 ## As 15 funcionalidades
 
 | Nº | Funcionalidade | Permissão / comportamento |
