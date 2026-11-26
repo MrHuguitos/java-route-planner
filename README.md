@@ -7,7 +7,7 @@ Projeto acadêmico em Java para um fluxo de entregas de e-commerce: cotação pe
 | Integrante | Matrícula |
 | --- | --- |
 | [Hugo Araujo](https://github.com/MrHuguitos) | A preencher pelo grupo |
-| [Gabriel Mendes](https://github.com/GabrielMendessDev) | A preencher pelo grupo |
+| [Gabriel Mendes](https://github.com/GabrielMendessDev) | 20250032082 |
 
 Instituição, disciplina, turma e docente: **a preencher pelo grupo antes da entrega no SIGAA**. Os dados não disponíveis no repositório não foram inventados.
 
