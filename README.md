@@ -9,7 +9,7 @@ Consulte o [resumo do sistema em PDF](output/pdf/resumo-sistema-route-planner.pd
 | Integrante | Matrícula |
 | --- | --- |
 | [Hugo Araujo](https://github.com/MrHuguitos) | 20250027565 |
-| [Gabriel Mendes](https://github.com/GabrielMendessDev) | 20250032082 |
+| [Lucas Gabriel Mendes da Silva](https://github.com/GabrielMendessDev) | 20250032082 |
 
 Instituição, disciplina, turma e docente: **a preencher pelo grupo antes da entrega no SIGAA**. Os dados não disponíveis no repositório não foram inventados.
 
