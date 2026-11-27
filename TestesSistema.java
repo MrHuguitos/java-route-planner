@@ -42,6 +42,7 @@ public class TestesSistema {
             testarTransicoesEConcorrencia();
             testarEntradaERotaRN();
             testarPermissoesAntesDosFormularios();
+            testarRelatoriosPolimorficos();
             System.out.println("OK: " + verificacoes + " verificações de regras, autorização, persistência e rotas.");
         } finally {
             // Só os arquivos conhecidos deste teste; não remove diretórios do usuário recursivamente.
@@ -55,7 +56,7 @@ public class TestesSistema {
         MalhaRodoviaria malha = new MalhaRodoviaria();
         malha.adicionarEstrada(new Estrada(new Cidade("A"), new Cidade("São José; hub, 1"), 10));
         SistemaFretes s = new SistemaFretes(malha);
-        GerenteLogistica gerente = new GerenteLogistica("g", "Gerente", "ADMIN", "senha123", "M1", "Hub A");
+        Usuario gerente = Usuario.gerente("g", "Gerente", "ADMIN", "senha123", "M1", "Hub A");
         s.cadastrarPrimeiroGerente(gerente);
         recusar(RegraNegocioException.class, () -> s.cadastrarPrimeiroGerente(gerente));
         recusar(RegraNegocioException.class, s::listarFrota);
@@ -79,7 +80,7 @@ public class TestesSistema {
         recusar(RegraNegocioException.class, () -> s.cadastrarCliente("Outra", "ANA", "senha000", "doc3", "A"));
         recusar(RegraNegocioException.class, () -> s.cadastrarCliente("Outra", "outra", "senha000", "doc1", "A"));
         recusar(RegraNegocioException.class, () -> s.solicitarPedido("A", "Nova", "M1", 10));
-        Cliente ana = (Cliente) s.login("ana", "senha123");
+        Usuario ana = s.login("ana", "senha123");
         recusar(RegraNegocioException.class, () -> s.cadastrarCidade("Proibida"));
         recusar(RegraNegocioException.class, () -> s.cadastrarEstrada("A", "Nova", 1));
         recusar(RegraNegocioException.class, () -> s.cadastrarVeiculo(new Motocicleta("x1", "Moto", 40, 160)));
@@ -198,16 +199,16 @@ public class TestesSistema {
         recusar(RegraNegocioException.class, () -> new Motocicleta("M", "Modelo", Double.NaN, 160));
         recusar(RegraNegocioException.class, () -> new Furgao("F", "Modelo", 650, Double.POSITIVE_INFINITY));
         recusar(RegraNegocioException.class, () -> new Caminhao("T", "Modelo", 6000, Double.NaN, 3));
-        recusar(IllegalArgumentException.class, () -> new Cliente("c", "Nome", "login", "123", "doc", "A"));
+        recusar(IllegalArgumentException.class, () -> Usuario.cliente("c", "Nome", "login", "123", "doc", "A"));
         MalhaRodoviaria grande = new MalhaRodoviaria();
         new LeitorArquivo("data/malha_1000_cidades.txt").carregar(grande);
         verificar(grande.totalCidades() == 1000, "Importação da malha de mil cidades.");
     }
 
     private static void testarTransicoesEConcorrencia() throws Exception {
-        Cliente dono = new Cliente("d", "Dono", "dono", "senha123", "d1", "A");
-        Cliente outro = new Cliente("o", "Outro", "outro", "senha123", "d2", "A");
-        GerenteLogistica gerente = new GerenteLogistica("g", "Gerente", "gerente", "senha123", "m", "A");
+        Usuario dono = Usuario.cliente("d", "Dono", "dono", "senha123", "d1", "A");
+        Usuario outro = Usuario.cliente("o", "Outro", "outro", "senha123", "d2", "A");
+        Usuario gerente = Usuario.gerente("g", "Gerente", "gerente", "senha123", "m", "A");
         Rota rota = new Rota(true, List.of(new Cidade("A"), new Cidade("B")), 10);
         for (StatusPedido origem : StatusPedido.values()) {
             for (StatusPedido destino : StatusPedido.values()) {
@@ -274,7 +275,7 @@ public class TestesSistema {
         MalhaRodoviaria malha = new MalhaRodoviaria();
         new LeitorArquivo("data/rn.txt").carregar(malha);
         SistemaFretes sistema = new SistemaFretes(malha);
-        sistema.cadastrarPrimeiroGerente(new GerenteLogistica("g", "Gerente", "admin", "senha123", "m", "Natal"));
+        sistema.cadastrarPrimeiroGerente(Usuario.gerente("g", "Gerente", "admin", "senha123", "m", "Natal"));
         sistema.login("admin", "senha123");
         sistema.cadastrarVeiculo(new Motocicleta("M1", "Moto", 40, 160));
         sistema.cadastrarVeiculo(new Carro("C1", "Carro", 350, 510));
@@ -299,21 +300,21 @@ public class TestesSistema {
             MalhaRodoviaria malha = new MalhaRodoviaria();
             malha.adicionarEstrada(new Estrada(new Cidade("Natal"), new Cidade("Macaíba"), 35));
             SistemaFretes sistema = new SistemaFretes(malha);
-            sistema.cadastrarPrimeiroGerente(new GerenteLogistica("g", "Gerente", "admin", "senha123", "M", "Natal"));
+            sistema.cadastrarPrimeiroGerente(Usuario.gerente("g", "Gerente", "admin", "senha123", "M", "Natal"));
             sistema.cadastrarCliente("Cliente", "cliente", "senha456", "doc1", "Natal");
             try (GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) { arquivos.salvar(sistema); }
             byte[] antes = Files.readAllBytes(pasta.resolve("sistema.txt"));
 
             String cliente = executarMenu(pasta, "1\ncliente\nsenha456\n2\n3\n4\n5\n6\n12\n13\n15\n0\n");
-            verificar(cliente.split("Operação exclusiva do gerente\\.", -1).length - 1 == 8,
-                "Cliente bloqueado imediatamente nas oito operações de gerente.");
+            verificar(cliente.split("Operação exclusiva do gerente\\.", -1).length - 1 == 7,
+                "Cliente bloqueado imediatamente nas sete operações de gerente.");
             verificar(!cliente.contains("Tipo (1 moto") && !cliente.contains("> Placa:")
                 && !cliente.contains("Nome da nova cidade:") && !cliente.contains("> Origem:"),
                 "Operações recusadas não abrem formulários nem consomem os próximos comandos.");
             verificar(!cliente.contains("2  Cadastrar veículo") && !cliente.contains("12 Despachar carga")
                 && !cliente.contains("15 Relatório operacional"), "Menu de cliente oculta ações de gerente.");
             verificar(cliente.contains("10 Solicitar frete") && cliente.contains("11 Pagar pedido")
-                && cliente.contains("14 Cancelar pedido"), "Menu de cliente mantém suas operações.");
+                && cliente.contains("14 Cancelar pedido") && cliente.contains("15 Meu relatório de fretes"), "Menu de cliente mantém suas operações e relatório pessoal.");
 
             String gerente = executarMenu(pasta, "1\nadmin\nsenha123\n10\n11\n14\n0\n");
             verificar(gerente.split("Operação exclusiva de clientes\\.", -1).length - 1 == 3,
@@ -341,6 +342,102 @@ public class TestesSistema {
             String cotacao = executarMenu(pasta, "1\ncliente\nsenha456\n9\nNatal\nMacaíba\n10\n0\n");
             verificar(cotacao.contains("Percurso: Natal -> Macaíba") && cotacao.contains("VEÍCULOS QUE ATENDEM (1)"),
                 "Cliente autorizado continua cotando fretes.");
+        } finally {
+            Files.deleteIfExists(pasta.resolve("sistema.txt"));
+            Files.deleteIfExists(pasta.resolve("sistema.lock"));
+            Files.deleteIfExists(pasta);
+        }
+    }
+
+    private static void testarRelatoriosPolimorficos() throws Exception {
+        MalhaRodoviaria malha = new MalhaRodoviaria();
+        malha.adicionarEstrada(new Estrada(new Cidade("A"), new Cidade("B"), 10));
+        SistemaFretes sistema = new SistemaFretes(malha);
+        Usuario gerente = Usuario.gerente("g", "Gerente", "gerente", "senha123", "M1", "A");
+        sistema.cadastrarPrimeiroGerente(gerente);
+        sistema.cadastrarCliente("Ana", "ana", "senha123", "doc-a", "A");
+        sistema.cadastrarCliente("Bia", "bia", "senha456", "doc-b", "A");
+        sistema.login("gerente", "senha123");
+        for (int i = 1; i <= 5; i++) sistema.cadastrarVeiculo(new Motocicleta("M" + i, "Moto " + i, 40, 160));
+        Usuario ana = sistema.login("ana", "senha123");
+        verificar(ana.getClass() == Usuario.class && ana.getPapel() == PapelUsuario.CLIENTE,
+            "Cliente é um Usuario concreto identificado pelo enum.");
+        PedidoFrete pendente = sistema.solicitarPedido("A", "B", "M1", 10);
+        PedidoFrete pago = sistema.solicitarPedido("A", "B", "M2", 10);
+        sistema.alterarStatus(pago.getId(), StatusPedido.PAGO);
+        PedidoFrete cancelado = sistema.solicitarPedido("A", "B", "M3", 10);
+        sistema.alterarStatus(cancelado.getId(), StatusPedido.CANCELADO);
+        Relatorio relatorioAna = sistema.gerarRelatorio();
+        verificar(relatorioAna instanceof RelatorioCliente && relatorioAna.getTotalPedidos() == 3,
+            "Mesmo contrato Relatorio seleciona o relatório pessoal.");
+        verificar(relatorioAna.calcularTotaisFinanceiros().get("A pagar").equals(pendente.getValorFrete()),
+            "Relatório pessoal calcula valor pendente.");
+        verificar(relatorioAna.calcularTotaisFinanceiros().get("Fretes pagos").equals(pago.getValorFrete()),
+            "Relatório pessoal soma somente pagamentos elegíveis.");
+        verificar(!relatorioAna.calcularTotaisFinanceiros().containsKey("Faturamento")
+            && !relatorioAna.calcularIndicadoresOperacionais().containsKey("Reservados / alocados"),
+            "Cliente não recebe indicadores globais da operação.");
+
+        Usuario bia = sistema.login("bia", "senha456");
+        PedidoFrete pedidoBia = sistema.solicitarPedido("A", "B", "M4", 10);
+        sistema.alterarStatus(pedidoBia.getId(), StatusPedido.PAGO);
+        Relatorio relatorioBia = sistema.gerarRelatorio();
+        verificar(relatorioBia.getTotalPedidos() == 1
+            && relatorioBia.calcularTotaisFinanceiros().get("Fretes pagos").equals(pedidoBia.getValorFrete()),
+            "Segundo cliente não vê valores ou pedidos da Ana.");
+        verificar(relatorioBia.calcularTotaisFinanceiros().get("A pagar").signum() == 0,
+            "Pendência da Ana não aparece para Bia.");
+        recusar(RegraNegocioException.class, () -> new RelatorioGerente(bia, sistema.pedidosSalvos(), sistema.frotaSalva()));
+        recusar(RegraNegocioException.class, () -> new RelatorioCliente(gerente, sistema.pedidosSalvos()));
+        recusar(RegraNegocioException.class, () -> new PedidoFrete("invalido", gerente,
+            pendente.getRota(), new Motocicleta("X", "Moto", 40, 160), 10));
+
+        sistema.login("gerente", "senha123");
+        verificar(gerente.getClass() == Usuario.class && gerente.getPapel() == PapelUsuario.GERENTE,
+            "Gerente usa a mesma classe Usuario, com outro papel.");
+        Relatorio relatorioGerente = sistema.gerarRelatorio();
+        verificar(relatorioGerente instanceof RelatorioGerente && relatorioGerente.getTotalPedidos() == 4,
+            "Relatório do gerente inclui todos os clientes.");
+        verificar(relatorioGerente.calcularTotaisFinanceiros().get("Faturamento")
+            .equals(pago.getValorFrete().add(pedidoBia.getValorFrete())), "Faturamento global usa regras próprias.");
+        verificar(relatorioGerente.calcularIndicadoresOperacionais().get("Reservados / alocados") == 3
+            && relatorioGerente.calcularIndicadoresOperacionais().get("Veículos disponíveis") == 2,
+            "Relatório do gerente calcula ocupação da frota.");
+        try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
+            List<Future<BigDecimal>> consultas = new ArrayList<>();
+            for (int i = 0; i < 24; i++) consultas.add(executor.submit(() ->
+                sistema.gerarRelatorio().calcularTotaisFinanceiros().get("Faturamento")));
+            for (Future<BigDecimal> consulta : consultas) verificar(consulta.get(10, TimeUnit.SECONDS)
+                .equals(pago.getValorFrete().add(pedidoBia.getValorFrete())),
+                "Gerações paralelas de leitura não compartilham acumuladores financeiros.");
+        }
+        sistema.alterarStatus(pago.getId(), StatusPedido.EM_TRANSITO);
+        sistema.alterarStatus(pago.getId(), StatusPedido.ENTREGUE);
+        verificar(relatorioGerente.getPedidosPorStatus().get(StatusPedido.PAGO) == 2,
+            "Relatório já gerado preserva fotografia do instante da geração.");
+        verificar(sistema.gerarRelatorio().getPedidosPorStatus().get(StatusPedido.ENTREGUE) == 1,
+            "Novo relatório reflete a entrega posterior.");
+        recusar(UnsupportedOperationException.class, () -> relatorioAna.getPedidosPorStatus().clear());
+        recusar(UnsupportedOperationException.class, () -> relatorioAna.calcularTotaisFinanceiros().clear());
+
+        Path pasta = Files.createTempDirectory("route-planner-papeis-");
+        try {
+            try (GerenciadorArquivos arquivos = new GerenciadorArquivos(pasta)) {
+                arquivos.salvar(sistema);
+                SistemaFretes recuperado = arquivos.carregar();
+                verificar(recuperado.login("ana", "senha123").getPapel() == PapelUsuario.CLIENTE,
+                    "Papel e credencial do cliente restaurados no formato existente.");
+                verificar(recuperado.gerarRelatorio().getTotalPedidos() == 3, "Escopo pessoal mantido após reinício.");
+                verificar(recuperado.login("gerente", "senha123").getPapel() == PapelUsuario.GERENTE,
+                    "Papel e credencial do gerente restaurados.");
+                verificar(recuperado.gerarRelatorio().getTotalPedidos() == 4, "Escopo global mantido após reinício.");
+            }
+            String telaCliente = executarMenu(pasta, "1\nana\nsenha123\n15\n0\n");
+            verificar(telaCliente.contains("MEU RELATÓRIO DE FRETES") && telaCliente.contains("A pagar")
+                && !telaCliente.contains("Reservados / alocados"), "Menu 15 do cliente usa a implementação pessoal.");
+            String telaGerente = executarMenu(pasta, "1\ngerente\nsenha123\n15\n0\n");
+            verificar(telaGerente.contains("RELATÓRIO OPERACIONAL") && telaGerente.contains("Faturamento")
+                && telaGerente.contains("Reservados / alocados"), "Mesmo menu 15 do gerente usa a implementação global.");
         } finally {
             Files.deleteIfExists(pasta.resolve("sistema.txt"));
             Files.deleteIfExists(pasta.resolve("sistema.lock"));

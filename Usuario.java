@@ -6,20 +6,29 @@ import java.util.Locale;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
-public abstract class Usuario {
+public final class Usuario {
     private final String id;
     private final String nome;
     private final String login;
     private final String senha;
+    private final PapelUsuario papel;
+    private final String documento;
+    private final String localBase;
 
-    protected Usuario(String id, String nome, String login, String senha) {
-        this(id, nome, login, senha, false);
+    public Usuario(String id, String nome, String login, String senha, PapelUsuario papel,
+            String documento, String localBase) {
+        this(id, nome, login, senha, papel, documento, localBase, false);
     }
 
-    protected Usuario(String id, String nome, String login, String senha, boolean hashSalvo) {
+    private Usuario(String id, String nome, String login, String senha, PapelUsuario papel,
+            String documento, String localBase, boolean hashSalvo) {
+        if (papel == null) throw new IllegalArgumentException("Papel do usuário obrigatório.");
         this.id = obrigatorio(id, "ID");
         this.nome = obrigatorio(nome, "Nome");
         this.login = obrigatorio(login, "Login").toLowerCase(Locale.ROOT);
+        this.papel = papel;
+        this.documento = obrigatorio(documento, papel == PapelUsuario.CLIENTE ? "CPF/CNPJ" : "Matrícula");
+        this.localBase = obrigatorio(localBase, papel == PapelUsuario.CLIENTE ? "Cidade base" : "Hub responsável");
         if (hashSalvo) {
             validarHash(senha);
             this.senha = senha;
@@ -66,10 +75,27 @@ public abstract class Usuario {
             derivar(tentativa, Base64.getDecoder().decode(partes[0])));
     }
 
-    public abstract boolean podeGerenciarFrotaEMalha();
+    public static Usuario cliente(String id, String nome, String login, String senha, String cpfCnpj, String cidadeBase) {
+        return new Usuario(id, nome, login, senha, PapelUsuario.CLIENTE, cpfCnpj, cidadeBase);
+    }
+
+    public static Usuario gerente(String id, String nome, String login, String senha, String matricula, String hub) {
+        return new Usuario(id, nome, login, senha, PapelUsuario.GERENTE, matricula, hub);
+    }
+
+    static Usuario restaurar(String id, String nome, String login, String senhaHash, PapelUsuario papel,
+            String documento, String localBase) {
+        return new Usuario(id, nome, login, senhaHash, papel, documento, localBase, true);
+    }
+
+    public boolean ehCliente() { return papel == PapelUsuario.CLIENTE; }
+    public boolean podeGerenciarFrotaEMalha() { return papel == PapelUsuario.GERENTE; }
+    public PapelUsuario getPapel() { return papel; }
+    public String getDocumento() { return documento; }
+    public String getLocalBase() { return localBase; }
     public String getId() { return id; }
     public String getNome() { return nome; }
     public String getLogin() { return login; }
     String getSenhaHash() { return senha; }
-    @Override public String toString() { return getClass().getSimpleName() + " | " + nome + " | login: " + login; }
+    @Override public String toString() { return papel + " | " + nome + " | login: " + login; }
 }

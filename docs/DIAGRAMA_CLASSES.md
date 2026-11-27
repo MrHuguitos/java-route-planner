@@ -7,23 +7,22 @@ Multiplicidades representam os objetos do domínio. `SistemaFretes` mantém os r
 ```mermaid
 classDiagram
     class Usuario {
-        <<abstract>>
         -String id
         -String nome
         -String login
         -String senha
+        -PapelUsuario papel
+        -String documento
+        -String localBase
         +autenticar(String tentativa) boolean
+        +ehCliente() boolean
         +podeGerenciarFrotaEMalha() boolean
+        +getPapel() PapelUsuario
     }
-    class Cliente {
-        -String cpfCnpj
-        -String cidadeBase
-        +podeGerenciarFrotaEMalha() boolean
-    }
-    class GerenteLogistica {
-        -String matricula
-        -String hubResponsavel
-        +podeGerenciarFrotaEMalha() boolean
+    class PapelUsuario {
+        <<enumeration>>
+        CLIENTE
+        GERENTE
     }
     class Veiculo {
         <<abstract>>
@@ -129,6 +128,7 @@ classDiagram
         +alterarStatus(String id, StatusPedido destino) void
         +consultarPedidos() List
         +gerarRelatorioOperacional() String
+        +gerarRelatorio() Relatorio
     }
     class GerenciadorArquivos {
         -Path arquivo
@@ -159,7 +159,7 @@ classDiagram
         +cotacao(CotacaoFrete cotacao) void
         +pedidos(List pedidos) void
         +frota(List veiculos) void
-        +relatorio(RelatorioOperacional relatorio) void
+        +relatorio(Relatorio relatorio) void
     }
     class CotacaoFrete {
         <<record>>
@@ -173,6 +173,39 @@ classDiagram
         +BigDecimal valorFrete
         +String impedimento
         +atende() boolean
+    }
+    class Relatorio {
+        <<abstract>>
+        -String id
+        -LocalDateTime geradoEm
+        -Usuario solicitante
+        -List pedidos
+        -Map pedidosPorStatus
+        +getTitulo() String
+        +calcularTotaisFinanceiros() Map
+        +calcularIndicadoresOperacionais() Map
+        +getPedidosPorStatus() Map
+        +getObservacoes() List
+    }
+    class RelatorioCliente {
+        -String clienteId
+        +calcularTotaisFinanceiros() Map
+        +calcularIndicadoresOperacionais() Map
+    }
+    class RelatorioGerente {
+        -int tamanhoFrota
+        -int veiculosAlocados
+        +calcularTotaisFinanceiros() Map
+        +calcularIndicadoresOperacionais() Map
+        +getFaturamento() BigDecimal
+        +getVeiculosEmRota() int
+    }
+    class LinhaPedido {
+        <<record interno>>
+        +String id
+        +String clienteId
+        +StatusPedido status
+        +BigDecimal valor
     }
     class RelatorioOperacional {
         <<record>>
@@ -196,8 +229,15 @@ classDiagram
         +executar() void
     }
 
-    Usuario <|-- Cliente
-    Usuario <|-- GerenteLogistica
+    Usuario --> "1" PapelUsuario : papel
+    Relatorio <|-- RelatorioCliente
+    Relatorio <|-- RelatorioGerente
+    Relatorio "0..*" --> "1" Usuario : solicitante
+    Relatorio "1" *-- "0..*" LinhaPedido : valores capturados
+    Relatorio ..> PedidoFrete : captura valores
+    RelatorioCliente ..> PedidoFrete : seleciona pedidos próprios
+    RelatorioGerente ..> Veiculo : captura ocupação
+    LinhaPedido --> "1" StatusPedido : estado capturado
     Veiculo <|-- Motocicleta
     Veiculo <|-- Carro
     Veiculo <|-- Furgao
@@ -207,7 +247,7 @@ classDiagram
     AutoCloseable <|.. GerenciadorArquivos
     Exception <|-- RegraNegocioException
 
-    Cliente "1" <-- "0..*" PedidoFrete : solicitante
+    Usuario "1" <-- "0..*" PedidoFrete : solicitante com papel cliente
     Veiculo "1" <-- "0..*" PedidoFrete : contratado
     PedidoFrete "1" *-- "1" Rota : rota contratada
     PedidoFrete --> "1" StatusPedido : estado
@@ -234,32 +274,44 @@ classDiagram
     Main "1" --> "1" SistemaFretes : controla
     Main "1" *-- "1" Terminal : apresenta
     SistemaFretes ..> CotacaoFrete : calcula
-    SistemaFretes ..> RelatorioOperacional : totaliza
+    SistemaFretes ..> Relatorio : gera conforme papel
+    SistemaFretes ..> RelatorioCliente : cria para cliente
+    SistemaFretes ..> RelatorioGerente : cria para gerente
+    SistemaFretes ..> RelatorioOperacional : resumo de compatibilidade
     CotacaoFrete "1" *-- "0..*" Opcao : resultados por veículo
     CotacaoFrete --> "1" Rota : percurso consultado
     Opcao --> "1" Veiculo : avaliado
     RelatorioOperacional ..> StatusPedido : quantidades por estado
     Terminal ..> CotacaoFrete : mostra preços e motivos
-    Terminal ..> RelatorioOperacional : mostra totais
+    Terminal ..> Relatorio : chama cálculos polimórficos
+    Terminal ..> Rota : formata percurso
     Terminal ..> Usuario : mostra sessão e dados
     Terminal ..> PedidoFrete : mostra histórico
     Terminal ..> Veiculo : mostra frota
     Main "1" --> "1" GerenciadorArquivos : persiste alterações
     Main ..> LeitorArquivo : inicializa malha
     GerenciadorArquivos ..> SistemaFretes : salva e reconstrói
-    GerenciadorArquivos ..> Cliente : restaura
-    GerenciadorArquivos ..> GerenteLogistica : restaura
+    GerenciadorArquivos ..> Usuario : restaura
+    GerenciadorArquivos ..> PapelUsuario : recupera perfil
+    GerenciadorArquivos ..> Rota : restaura histórico
+    GerenciadorArquivos ..> MalhaRodoviaria : reconstrói
+    GerenciadorArquivos ..> Cidade : reconstrói
+    GerenciadorArquivos ..> Estrada : reconstrói
     GerenciadorArquivos ..> Veiculo : restaura tipo concreto
     GerenciadorArquivos ..> PedidoFrete : restaura e reserva
     LeitorArquivo ..> MalhaRodoviaria : importa
+    LeitorArquivo ..> Cidade : cria
+    LeitorArquivo ..> Estrada : cria
     TestesSistema ..> SistemaFretes : verifica fluxos
     TestesSistema ..> GerenciadorArquivos : verifica recuperação
     TestesSistema ..> BuscadorDijkstra : verifica menor rota
     TestesSistema ..> Acao : interface interna para recusas
 ```
 
-`Node_Busca` é uma classe privada estática de `BuscadorDijkstra`, e `Acao` é uma interface funcional privada de `TestesSistema`. Tipos da biblioteca padrão aparecem apenas quando explicam uma implementação de interface ou herança; getters e construtores repetitivos foram omitidos para facilitar a leitura. `Cliente.cidadeBase` e `GerenteLogistica.hubResponsavel` são textos, não associações diretas a `Cidade`.
+`Node_Busca` é uma classe privada estática de `BuscadorDijkstra`, e `Acao` é uma interface funcional privada de `TestesSistema`. Tipos da biblioteca padrão aparecem apenas quando explicam uma implementação de interface ou herança; getters e construtores repetitivos foram omitidos para facilitar a leitura. `Usuario` é concreto e não possui subclasses. `documento` representa CPF/CNPJ ou matrícula, e `localBase` representa cidade base ou hub conforme o papel. São textos, não associações diretas a `Cidade`.
 
-`CotacaoFrete` e `RelatorioOperacional` são records usados para levar resultados à interface; `Opcao` é um record interno de `CotacaoFrete`. Os atributos exibidos nesses records representam seus componentes, acessados por métodos como `rota()` e `faturamento()`. `Terminal` cuida apenas da apresentação, incluindo cores opcionais, sem persistir dados ou decidir permissões.
+`CotacaoFrete` e `RelatorioOperacional` são records usados para levar resultados à interface; `Opcao` é um record interno de `CotacaoFrete`. Os atributos exibidos nesses records representam seus componentes, acessados por métodos como `rota()` e `faturamento()`. `Terminal` cuida apenas da apresentação, incluindo cores opcionais, sem persistir dados ou decidir permissões. `RelatorioOperacional` é um resumo numérico mantido para compatibilidade; a opção 15 usa a hierarquia `Relatorio`. `LinhaPedido` é um record protegido de `Relatorio` com cópias imutáveis dos valores capturados, sem referência ao pedido mutável.
 
 Restrições adicionais: um veículo tem **0..1 pedidos ativos**, embora admita muitos históricos; cliente só altera seus próprios pedidos e somente em pagamento/cancelamento; gerente só realiza os avanços operacionais previstos. A composição lógica da rota representa o caminho contratado, cujo conteúdo é preservado por cópia imutável.
+
+A segunda situação de polimorfismo está nos cálculos de `RelatorioCliente` e `RelatorioGerente`: a apresentação usa o tipo `Relatorio` e os mesmos métodos, mas recebe valores pessoais ou indicadores globais de acordo com a implementação. A seleção por `PapelUsuario` ocorre ao construir o relatório; não substitui os cálculos polimórficos.

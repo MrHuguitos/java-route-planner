@@ -60,13 +60,9 @@ public class GerenciadorArquivos implements AutoCloseable {
             linhas.add(registro("ESTRADA", estrada.getOrigem().getNome(), estrada.getDestino().getNome(), "" + estrada.getDistancia()));
         }
         for (Usuario usuario : sistema.usuariosSalvos()) {
-            if (usuario instanceof Cliente) {
-                Cliente c = (Cliente) usuario;
-                linhas.add(registro("CLIENTE", c.getId(), c.getNome(), c.getLogin(), c.getSenhaHash(), c.getCpfCnpj(), c.getCidadeBase()));
-            } else {
-                GerenteLogistica g = (GerenteLogistica) usuario;
-                linhas.add(registro("GERENTE", g.getId(), g.getNome(), g.getLogin(), g.getSenhaHash(), g.getMatricula(), g.getHubResponsavel()));
-            }
+            // As etiquetas do formato 1 representam os papéis e mantêm compatibilidade com bases anteriores.
+            linhas.add(registro(usuario.ehCliente() ? "CLIENTE" : "GERENTE", usuario.getId(), usuario.getNome(),
+                usuario.getLogin(), usuario.getSenhaHash(), usuario.getDocumento(), usuario.getLocalBase()));
         }
         for (Veiculo veiculo : sistema.frotaSalva()) {
             String extra1;
@@ -136,9 +132,8 @@ public class GerenciadorArquivos implements AutoCloseable {
                         sistema.getMalha().adicionarEstrada(new Estrada(new Cidade(partes[1]), new Cidade(partes[2]), Integer.parseInt(partes[3])));
                         break;
                     case "CLIENTE": case "GERENTE":
-                        Usuario usuario = tipo.equals("CLIENTE")
-                            ? new Cliente(partes[1], partes[2], partes[3], partes[4], partes[5], partes[6], true)
-                            : new GerenteLogistica(partes[1], partes[2], partes[3], partes[4], partes[5], partes[6], true);
+                        Usuario usuario = Usuario.restaurar(partes[1], partes[2], partes[3], partes[4],
+                            tipo.equals("CLIENTE") ? PapelUsuario.CLIENTE : PapelUsuario.GERENTE, partes[5], partes[6]);
                         sistema.adicionarUsuario(usuario);
                         usuarios.put(usuario.getId(), usuario);
                         break;
@@ -150,13 +145,13 @@ public class GerenciadorArquivos implements AutoCloseable {
                         disponibilidadeSalva.put(veiculo.getPlaca(), Boolean.parseBoolean(partes[5]));
                         break;
                     case "PEDIDO":
-                        if (!(usuarios.get(partes[2]) instanceof Cliente) || !veiculos.containsKey(partes[3])) {
+                        if (!usuarios.containsKey(partes[2]) || !usuarios.get(partes[2]).ehCliente() || !veiculos.containsKey(partes[3])) {
                             throw new IllegalArgumentException("Cliente ou veículo do pedido ausente.");
                         }
                         List<Cidade> caminho = new ArrayList<>();
                         for (String nome : partes[8].split(",", -1)) caminho.add(new Cidade(decodificar(nome)));
                         Rota rota = new Rota(true, caminho, Integer.parseInt(partes[7]));
-                        sistema.adicionarPedidoRestaurado(PedidoFrete.restaurar(partes[1], (Cliente) usuarios.get(partes[2]),
+                        sistema.adicionarPedidoRestaurado(PedidoFrete.restaurar(partes[1], usuarios.get(partes[2]),
                             rota, veiculos.get(partes[3]), Double.parseDouble(partes[4]), new BigDecimal(partes[5]),
                             StatusPedido.valueOf(partes[6])));
                         break;
@@ -189,7 +184,7 @@ public class GerenciadorArquivos implements AutoCloseable {
     private static void validarIntegridade(SistemaFretes sistema) throws IOException {
         if (sistema.usuariosSalvos().stream().noneMatch(Usuario::podeGerenciarFrotaEMalha)) throw new IOException("Gerente inicial ausente.");
         for (Usuario usuario : sistema.usuariosSalvos()) {
-            if (usuario instanceof Cliente && !sistema.getMalha().existeCidade(((Cliente) usuario).getCidadeBase())) {
+            if (usuario.ehCliente() && !sistema.getMalha().existeCidade(usuario.getLocalBase())) {
                 throw new IOException("Cidade base de cliente ausente.");
             }
         }

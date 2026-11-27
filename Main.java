@@ -70,7 +70,7 @@ public class Main {
                 String senha = senha();
                 String matricula = texto("Matrícula: ");
                 String hub = texto("Hub responsável: ");
-                sistema.cadastrarPrimeiroGerente(new GerenteLogistica(UUID.randomUUID().toString(), nome, login, senha, matricula, hub));
+                sistema.cadastrarPrimeiroGerente(Usuario.gerente(UUID.randomUUID().toString(), nome, login, senha, matricula, hub));
                 return;
             } catch (IllegalArgumentException e) {
                 terminal.erro("Cadastro inválido: " + e.getMessage());
@@ -142,7 +142,7 @@ public class Main {
                     case 12: atualizado = mudarStatus(StatusPedido.EM_TRANSITO); alterou = atualizado != null; break;
                     case 13: atualizado = mudarStatus(StatusPedido.ENTREGUE); alterou = atualizado != null; break;
                     case 14: atualizado = mudarStatus(StatusPedido.CANCELADO); alterou = atualizado != null; break;
-                    case 15: terminal.relatorio(sistema.consultarRelatorioOperacional()); break;
+                    case 15: terminal.relatorio(sistema.gerarRelatorio()); break;
                     default: terminal.aviso("Opção inválida. Escolha de 0 a 15.");
                 }
                 if (alterou) {
@@ -181,11 +181,11 @@ public class Main {
         if (opcao < 2 || opcao > 15 || opcao == 7) return;
         Usuario usuario = sistema.getUsuarioAtual();
         switch (opcao) {
-            case 2, 3, 4, 5, 6, 12, 13, 15:
+            case 2, 3, 4, 5, 6, 12, 13:
                 if (!usuario.podeGerenciarFrotaEMalha()) throw new RegraNegocioException("Operação exclusiva do gerente.");
                 break;
             case 10, 11, 14:
-                if (!(usuario instanceof Cliente)) throw new RegraNegocioException("Operação exclusiva de clientes.");
+                if (!usuario.ehCliente()) throw new RegraNegocioException("Operação exclusiva de clientes.");
                 break;
             default: break;
         }

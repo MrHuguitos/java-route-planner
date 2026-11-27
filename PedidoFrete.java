@@ -2,14 +2,14 @@ import java.math.BigDecimal;
 
 public class PedidoFrete {
     private final String id;
-    private final Cliente cliente;
+    private final Usuario cliente;
     private final Rota rota;
     private final Veiculo veiculo;
     private final double pesoCargaKg;
     private final BigDecimal valorFrete;
     private StatusPedido status;
 
-    public PedidoFrete(String id, Cliente cliente, Rota rota, Veiculo veiculo, double pesoCargaKg)
+    public PedidoFrete(String id, Usuario cliente, Rota rota, Veiculo veiculo, double pesoCargaKg)
             throws RegraNegocioException {
         this(id, cliente, rota, veiculo, pesoCargaKg,
             cotar(veiculo, rota, pesoCargaKg), StatusPedido.AGUARDANDO_PAGAMENTO);
@@ -21,10 +21,10 @@ public class PedidoFrete {
         return veiculo.calcularCustoFrete(rota, peso);
     }
 
-    private PedidoFrete(String id, Cliente cliente, Rota rota, Veiculo veiculo, double peso,
+    private PedidoFrete(String id, Usuario cliente, Rota rota, Veiculo veiculo, double peso,
             BigDecimal valor, StatusPedido status) throws RegraNegocioException {
         this.id = Usuario.obrigatorio(id, "ID do pedido");
-        if (cliente == null || veiculo == null || rota == null || !rota.foiEncontrada()
+        if (cliente == null || !cliente.ehCliente() || veiculo == null || rota == null || !rota.foiEncontrada()
                 || rota.getCaminho().isEmpty() || !Double.isFinite(peso) || peso <= 0
                 || valor == null || valor.signum() < 0 || valor.scale() > 2 || status == null) {
             throw new RegraNegocioException("Dados inválidos no pedido.");
@@ -38,7 +38,7 @@ public class PedidoFrete {
         this.status = status;
     }
 
-    static PedidoFrete restaurar(String id, Cliente cliente, Rota rota, Veiculo veiculo,
+    static PedidoFrete restaurar(String id, Usuario cliente, Rota rota, Veiculo veiculo,
             double peso, BigDecimal valor, StatusPedido status) throws RegraNegocioException {
         PedidoFrete pedido = new PedidoFrete(id, cliente, rota, veiculo, peso, valor, status);
         if (pedido.estaAtivo()) veiculo.alocarParaFrete();
@@ -61,7 +61,7 @@ public class PedidoFrete {
 
     public boolean estaAtivo() { return status != StatusPedido.ENTREGUE && status != StatusPedido.CANCELADO; }
     public String getId() { return id; }
-    public Cliente getCliente() { return cliente; }
+    public Usuario getCliente() { return cliente; }
     public Rota getRota() { return rota; }
     public Veiculo getVeiculo() { return veiculo; }
     public double getPesoCargaKg() { return pesoCargaKg; }

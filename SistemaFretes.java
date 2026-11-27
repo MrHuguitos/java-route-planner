@@ -1,4 +1,3 @@
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -18,8 +17,9 @@ public class SistemaFretes {
 
     public SistemaFretes(MalhaRodoviaria malha) { this.malha = malha; }
 
-    public void cadastrarPrimeiroGerente(GerenteLogistica gerente) throws RegraNegocioException {
+    public void cadastrarPrimeiroGerente(Usuario gerente) throws RegraNegocioException {
         if (!usuarios.isEmpty()) throw new RegraNegocioException("A configuração inicial já foi concluída.");
+        if (gerente == null || !gerente.podeGerenciarFrotaEMalha()) throw new RegraNegocioException("A configuração inicial exige um gerente.");
         adicionarUsuario(gerente);
     }
 
@@ -43,16 +43,16 @@ public class SistemaFretes {
         if (!getUsuarioAtual().podeGerenciarFrotaEMalha()) throw new RegraNegocioException("Operação exclusiva do gerente.");
     }
 
-    private Cliente exigirCliente() throws RegraNegocioException {
-        if (!(getUsuarioAtual() instanceof Cliente)) throw new RegraNegocioException("Operação exclusiva de clientes.");
-        return (Cliente) usuarioAtual;
+    private Usuario exigirCliente() throws RegraNegocioException {
+        if (!getUsuarioAtual().ehCliente()) throw new RegraNegocioException("Operação exclusiva de clientes.");
+        return usuarioAtual;
     }
 
     public void cadastrarCliente(String nome, String login, String senha, String cpfCnpj, String cidadeBase)
             throws RegraNegocioException {
         // Cadastro público cria apenas Cliente; não existe promoção pelo menu.
         if (!malha.existeCidade(cidadeBase)) throw new RegraNegocioException("Cidade base não cadastrada.");
-        adicionarUsuario(new Cliente(UUID.randomUUID().toString(), nome, login, senha, cpfCnpj, cidadeBase));
+        adicionarUsuario(Usuario.cliente(UUID.randomUUID().toString(), nome, login, senha, cpfCnpj, cidadeBase));
     }
 
     public void cadastrarVeiculo(Veiculo veiculo) throws RegraNegocioException {
@@ -139,7 +139,7 @@ public class SistemaFretes {
 
     public synchronized PedidoFrete solicitarPedido(String origem, String destino, String placa, double peso)
             throws RegraNegocioException {
-        Cliente cliente = exigirCliente();
+        Usuario cliente = exigirCliente();
         PedidoFrete pedido = new PedidoFrete(UUID.randomUUID().toString(), cliente,
             consultarRota(origem, destino), localizarVeiculo(placa), peso);
         pedidos.put(pedido.getId(), pedido);
@@ -173,18 +173,18 @@ public class SistemaFretes {
 
     public RelatorioOperacional consultarRelatorioOperacional() throws RegraNegocioException {
         exigirGerente();
-        Map<StatusPedido, Integer> totais = new EnumMap<>(StatusPedido.class);
-        for (StatusPedido status : StatusPedido.values()) totais.put(status, 0);
-        BigDecimal faturamento = BigDecimal.ZERO.setScale(2);
-        int emRota = 0;
-        for (PedidoFrete pedido : pedidos.values()) {
-            totais.put(pedido.getStatus(), totais.get(pedido.getStatus()) + 1);
-            if (pedido.getStatus() == StatusPedido.PAGO || pedido.getStatus() == StatusPedido.EM_TRANSITO
-                    || pedido.getStatus() == StatusPedido.ENTREGUE) faturamento = faturamento.add(pedido.getValorFrete());
-            if (pedido.getStatus() == StatusPedido.EM_TRANSITO) emRota++;
-        }
-        long alocados = frota.values().stream().filter(v -> !v.getDisponivel()).count();
-        return new RelatorioOperacional(faturamento, emRota, alocados, totais);
+        RelatorioGerente relatorio = new RelatorioGerente(usuarioAtual, pedidosSalvos(), frotaSalva());
+        return new RelatorioOperacional(relatorio.getFaturamento(), relatorio.getVeiculosEmRota(),
+            relatorio.getVeiculosAlocados(), relatorio.getPedidosPorStatus());
+    }
+
+    /** A chamada retorna a abstração; os cálculos são definidos pela implementação concreta. */
+    public Relatorio gerarRelatorio() throws RegraNegocioException {
+        Usuario solicitante = getUsuarioAtual();
+        return switch (solicitante.getPapel()) {
+            case CLIENTE -> new RelatorioCliente(solicitante, pedidosSalvos());
+            case GERENTE -> new RelatorioGerente(solicitante, pedidosSalvos(), frotaSalva());
+        };
     }
 
     private Veiculo localizarVeiculo(String placa) throws RegraNegocioException {
@@ -202,9 +202,9 @@ public class SistemaFretes {
     void adicionarUsuario(Usuario usuario) throws RegraNegocioException {
         if (usuarios.containsKey(usuario.getId()) || usuarios.values().stream()
                 .anyMatch(u -> u.getLogin().equals(usuario.getLogin()))) throw new RegraNegocioException("ID ou login duplicado.");
-        if (usuario instanceof Cliente) {
+        if (usuario.ehCliente()) {
             for (Usuario existente : usuarios.values()) {
-                if (existente instanceof Cliente && ((Cliente) existente).getCpfCnpj().equals(((Cliente) usuario).getCpfCnpj())) {
+                if (existente.ehCliente() && existente.getDocumento().equals(usuario.getDocumento())) {
                     throw new RegraNegocioException("CPF/CNPJ já cadastrado.");
                 }
             }

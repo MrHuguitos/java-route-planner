@@ -117,7 +117,7 @@ PAGES = [
         h("Quem usa o sistema"),
         table(["Perfil", "O que faz"], [
             ["<b>Cliente</b>", "Simula preços, solicita fretes e consulta seus dados e pedidos. "
-             "Pode pagar e cancelar apenas os próprios pedidos, respeitando o estado da entrega."],
+             "Paga e cancela seus pedidos e consulta um relatório pessoal dos fretes."],
             ["<b>Gerente de logística</b>", "Cadastra veículos, cidades e estradas; consulta a frota e todos os pedidos. "
              "Despacha cargas, confirma entregas e gera o relatório operacional."],
         ], [115, WIDTH - 115]),
@@ -153,6 +153,7 @@ PAGES = [
             ["Cadastrar cidades e estradas", "Não", "Sim"],
             ["Despachar carga paga", "Não", "Sim"],
             ["Confirmar entrega", "Não", "Sim"],
+            ["Gerar relatório pessoal", "Sim", "Não"],
             ["Gerar relatório operacional", "Não", "Sim"],
         ], [239, 135, WIDTH - 374]),
         Spacer(1, 12),
@@ -182,7 +183,7 @@ PAGES = [
             ["<b>12. Despachar carga</b>", "Gerente coloca um pedido pago em trânsito."],
             ["<b>13. Confirmar entrega</b>", "Gerente conclui um pedido em trânsito e libera o veículo."],
             ["<b>14. Cancelar pedido</b>", "Cliente proprietário cancela antes do trânsito e libera o veículo."],
-            ["<b>15. Relatório operacional</b>", "Gerente consulta faturamento, veículos em rota e pedidos por estado."],
+            ["<b>15. Relatório por perfil</b>", "Cliente vê seus fretes e valores; gerente vê faturamento e frota globais."],
         ], [190, WIDTH - 190]),
         h("Como a rota e o preço são calculados"),
         p("As cidades são pontos de um <b>grafo</b>; as estradas são ligações com distâncias. "
@@ -222,9 +223,9 @@ PAGES = [
           "de usar a mesma pasta de dados. Senhas ficam como hash com salt; Base64 nos campos "
           "preserva a formatação, mas não criptografa os dados cadastrais.", small=True),
         h("O que o relatório mostra"),
-        p("<b>Faturamento:</b> soma os pedidos pagos, em trânsito e entregues; exclui os pendentes e cancelados. "
-          "<b>Em rota:</b> conta veículos de pedidos em trânsito. <b>Alocados:</b> inclui também reservas e pagos. "
-          "O relatório apresenta ainda a quantidade de pedidos em cada estado."),
+        p("<b>Cliente:</b> valores a pagar, fretes pagos e contagens apenas dos seus pedidos. "
+          "<b>Gerente:</b> faturamento global e veículos em rota, alocados e disponíveis. "
+          "Pendentes e cancelados não entram no faturamento. Ambos mostram pedidos por estado."),
         h("Como iniciar e quais são os limites"),
         p("No Windows, execute <b>.\\executar.ps1</b> na raiz do projeto, com JDK 21 ou superior. "
           "Na primeira execução, cadastre o gerente; quatro veículos de exemplo são criados. "
@@ -232,6 +233,67 @@ PAGES = [
         p("O sistema é local e acadêmico: não realiza pagamentos ou reembolsos reais, não usa GPS "
           "e não calcula impostos, pedágios ou várias entregas por viagem. CPF/CNPJ é obrigatório, "
           "mas seus dígitos verificadores não são validados.", small=True),
+    ]),
+    ("Relatórios e casos de uso", "O polimorfismo está nas regras de cálculo dos relatórios.", [
+        h("Usuário concreto, papel em enum"),
+        p("Todos os usuários são objetos de <b>Usuario</b>. O enum <b>PapelUsuario</b> contém "
+          "CLIENTE ou GERENTE. Não existem mais as subclasses Cliente e GerenteLogistica. "
+          "O papel determina o acesso; a senha e os dados existentes continuam válidos."),
+        h("Mesma chamada, regras diferentes"),
+        table(["Implementação", "O que calcula"], [
+            ["<b>RelatorioCliente</b>", "Filtra pelo cliente conectado. Soma valores a pagar, pagos e cancelados; "
+             "conta seus fretes ativos e entregas concluídas. Não mostra a frota ou valores de outras pessoas."],
+            ["<b>RelatorioGerente</b>", "Considera todos os pedidos. Calcula faturamento e receita pendente; "
+             "conta veículos em rota, alocados e disponíveis na frota."],
+        ], [135, WIDTH - 135]),
+        p("As duas classes herdam de <b>Relatorio</b> e implementam "
+          "<b>calcularTotaisFinanceiros()</b> e <b>calcularIndicadoresOperacionais()</b>. "
+          "A opção 15 usa o mesmo contrato e executa os cálculos da implementação escolhida. "
+          "A diferença vai além do título exibido. O outro exemplo de polimorfismo está nas tarifas dos veículos.", small=True),
+        h("Principais casos de uso"),
+        table(["Ator / ação", "Fluxo e resultado"], [
+            ["Ambos: autenticar", "Login e senha válidos iniciam a sessão e liberam o menu do papel."],
+            ["Gerente: frota e malha", "Cadastra veículos, cidades e estradas; atualização e remoção respeitam reservas e histórico."],
+            ["Ambos: cotar", "Origem, destino e peso produzem a menor rota e preços dos veículos que atendem."],
+            ["Cliente: contratar e pagar", "Solicita o frete, reserva o veículo e paga antes do despacho."],
+            ["Gerente: operar entrega", "Despacha um pedido pago; confirma a entrega em trânsito e libera o veículo."],
+            ["Cliente: cancelar", "Cancela apenas seu pedido, antes do trânsito; o veículo fica livre."],
+            ["Ambos: relatório", "Cliente recebe valores pessoais; gerente recebe indicadores globais da operação."],
+        ], [150, WIDTH - 150]),
+        p("Cada relatório possui ID e data/hora. Os valores dos pedidos são copiados ao gerar, "
+          "preservando uma fotografia daquele momento. Para ver alterações posteriores, gere novamente.", small=True),
+    ]),
+    ("Cinco estudos de risco", "Situação, problema, impacto e mitigação ligados ao código.", [
+        p("<b>Contexto atual:</b> há uma sessão por terminal, uma ação por vez e bloqueio de outra "
+          "instância na mesma base. Os cenários de muitos usuários tratam de uma futura versão multiusuário.", small=True),
+        table(["Situação", "Problema e impacto", "Mitigação / classes"], [
+            ["<b>1. Disputa pela última moto</b>",
+             "Dois pedidos leem o mesmo veículo como disponível. Podem prometer dois fretes sem capacidade, atrasando a entrega.",
+             "<b>Implementado:</b> reserva sincronizada em Veiculo e SistemaFretes; a segunda tentativa falha. "
+             "GerenciadorArquivos valida reservas e bloqueia outra instância."],
+            ["<b>2. Muitos relatórios ao mesmo tempo</b>",
+             "Sobre 100 mil pedidos, consultas repetidas de clientes e gerente multiplicariam cópias e cálculos, "
+             "consumindo CPU e memória e aumentando a espera.",
+             "<b>Atual:</b> Relatorio captura valores imutáveis e a CLI executa em sequência. "
+             "<b>Proposto:</b> cache por usuário e versão dos dados, fila limitada e prazo máximo de espera."],
+            ["<b>3. Cliente tenta relatório global</b>",
+             "Se o acesso fosse filtrado só na tela, poderia obter pedidos e valores de outras pessoas, expondo dados privados.",
+             "<b>Implementado:</b> SistemaFretes usa a sessão; RelatorioCliente filtra o ID; "
+             "RelatorioGerente recusa papel cliente. PedidoFrete valida o dono nas alterações."],
+            ["<b>4. Falha ao salvar pagamento ou entrega</b>",
+             "Gravar pedido e frota em momentos diferentes poderia perder estado ou criar veículo ocupado sem pedido correspondente.",
+             "<b>Implementado:</b> GerenciadorArquivos usa snapshot único, temporário e troca atômica, "
+             "com validação na leitura. Backup externo ainda é necessário contra falha de disco."],
+            ["<b>5. Muitas buscas em malha grande</b>",
+             "Dijkstra refaz mapas e a fila a cada busca. Muitas consultas numa malha grande consomem recursos, "
+             "atrasando a cotação e o próximo comando.",
+             "<b>Atual:</b> Main chama PlanejadorRotas de forma síncrona. <b>Proposto:</b> cache por cidades e versão "
+             "da MalhaRodoviaria; fila limitada de cálculos com timeout e aviso de lotação."],
+        ], [105, 185, WIDTH - 290]),
+        h("Enfileirar resolve a lentidão?"),
+        p("Uma fila síncrona faz a solicitação aguardar sua vez e o resultado. Ela limita a concorrência, "
+          "mas não acelera cada cálculo. Sem limite de tamanho e espera, a fila também pode crescer demais. "
+          "Cache, filas e timeout são propostas; ainda não estão implementados.", small=True),
     ]),
 ]
 

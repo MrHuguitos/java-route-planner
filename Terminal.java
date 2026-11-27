@@ -1,6 +1,7 @@
 import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.text.NumberFormat;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -144,8 +145,9 @@ public class Terminal {
                     "5  Cadastrar cidade", "6  Cadastrar estrada");
                 secaoMenu("CONSULTAS", "9  Simular cotação");
                 secaoMenu("OPERAÇÃO", "12 Despachar carga", "13 Confirmar entrega", "15 Relatório operacional");
-            } else if (usuario instanceof Cliente) {
+            } else if (usuario.ehCliente()) {
                 secaoMenu("FRETES", "9  Simular cotação", "10 Solicitar frete", "11 Pagar pedido", "14 Cancelar pedido");
+                secaoMenu("RELATÓRIOS", "15 Meu relatório de fretes");
             }
         }
         saida.println();
@@ -170,14 +172,14 @@ public class Terminal {
         titulo("Meus dados");
         campo("Nome", usuario.getNome());
         campo("Login", usuario.getLogin());
-        if (usuario instanceof Cliente cliente) {
+        if (usuario.ehCliente()) {
             campo("Perfil", "Cliente");
-            campo("CPF/CNPJ", cliente.getCpfCnpj());
-            campo("Cidade base", cliente.getCidadeBase());
-        } else if (usuario instanceof GerenteLogistica gerente) {
+            campo("CPF/CNPJ", usuario.getDocumento());
+            campo("Cidade base", usuario.getLocalBase());
+        } else {
             campo("Perfil", "Gerente de logística");
-            campo("Matrícula", gerente.getMatricula());
-            campo("Hub", gerente.getHubResponsavel());
+            campo("Matrícula", usuario.getDocumento());
+            campo("Hub", usuario.getLocalBase());
         }
     }
 
@@ -258,19 +260,21 @@ public class Terminal {
         }
     }
 
-    public void relatorio(RelatorioOperacional relatorio) {
-        titulo("Relatório operacional");
-        linhaResumo("Faturamento", dinheiro(relatorio.faturamento()), VERDE);
-        linhaResumo("Veículos em rota", "" + relatorio.veiculosEmRota(), AZUL);
-        linhaResumo("Reservados / alocados", "" + relatorio.veiculosAlocados(), AMARELO);
+    public void relatorio(Relatorio relatorio) {
+        titulo(relatorio.getTitulo());
+        campo("Solicitante", relatorio.getSolicitante().getNome());
+        campo("Gerado em", relatorio.getGeradoEm().format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss")));
+        saida.println();
+        // Mesmo contrato, cálculos e escopo diferentes, sem testar subclasses na apresentação.
+        relatorio.calcularTotaisFinanceiros().forEach((nome, valor) -> linhaResumo(nome, dinheiro(valor), VERDE));
+        relatorio.calcularIndicadoresOperacionais().forEach((nome, valor) -> linhaResumo(nome, "" + valor, AZUL));
         saida.println();
         info("PEDIDOS POR ESTADO");
         for (StatusPedido status : StatusPedido.values()) {
-            linhaResumo(nomeStatus(status), "" + relatorio.pedidosPorStatus().getOrDefault(status, 0), corStatus(status));
+            linhaResumo(nomeStatus(status), "" + relatorio.getPedidosPorStatus().getOrDefault(status, 0), corStatus(status));
         }
         saida.println();
-        info("Faturamento inclui pagos, em trânsito e entregues.");
-        info("Aguardando pagamento e cancelados não entram na soma.");
+        relatorio.getObservacoes().forEach(this::info);
     }
 
     private void linhaResumo(String rotulo, String valor, String estilo) {
