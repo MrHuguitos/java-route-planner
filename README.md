@@ -10,6 +10,7 @@ Repositório: [MrHuguitos/java-route-planner](https://github.com/MrHuguitos/java
 
 | Integrante | Matrícula |
 | --- | --- |
+| [Camilly de Lima Lins](https://github.com/Camillylins) | 20250028517 |
 | [Hugo Araujo](https://github.com/MrHuguitos) | 20250027565 |
 | [Lucas Gabriel Mendes da Silva](https://github.com/GabrielMendessDev) | 20250032082 |
 
