@@ -9,12 +9,15 @@ Repositório: [MrHuguitos/java-route-planner](https://github.com/MrHuguitos/java
 ## Identificação do grupo
 
 | Integrante | Matrícula |
-| --- | --- |
+| [Synde Kemylle Ferreira Filgueira de Souza](https://github.com/syndekemylle) | 20250035683 |
 | [Camilly de Lima Lins](https://github.com/Camillylins) | 20250028517 |
 | [Hugo Araujo](https://github.com/MrHuguitos) | 20250027565 |
 | [Lucas Gabriel Mendes da Silva](https://github.com/GabrielMendessDev) | 20250032082 |
 
-Instituição, disciplina, turma e docente: **a preencher pelo grupo antes da entrega no SIGAA**. Os dados não disponíveis no repositório não foram inventados.
+Universidade Federal do Rio Grande do Norte
+Bacharelado em Tecnologia da Informação
+Linguagem de Programação II - Turma 35N34
+Professor: Jerffeson Gomes Dutra
 
 ## Compilação e execução
 
